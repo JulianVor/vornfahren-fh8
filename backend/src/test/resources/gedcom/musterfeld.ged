@@ -1,0 +1,133 @@
+0 HEAD
+1 SOUR TESTPROGRAMM
+2 NAME Testprogramm
+2 VERS 1.2
+1 _UID {11111111-2222-3333-4444-555555555555}
+1 DEST ANY
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 SUBM @U1@
+0 @U1@ SUBM
+1 NAME Test Einreicher
+0 @I1@ INDI
+1 NAME Heinrich /Musterfeld/
+2 GIVN Heinrich
+2 SURN Musterfeld
+2 NICK Heini
+1 NAME Hinrich /Musterfeldt/
+2 TYPE aka
+1 SEX M
+1 BIRT
+2 DATE 12 MAR 1820
+2 PLAC Neugraben, Harburg, Hannover, Deutschland
+3 MAP
+4 LATI N53,4731
+4 LONG E9,8464
+3 _LOC1 unbekannter Unterknoten am Ort
+2 SOUR @S1@
+3 PAGE Seite 12
+3 QUAY 2
+3 DATA
+4 TEXT Taufbucheintrag Neugraben
+3 OBJE @O1@
+3 _FREM zusätzliche Zitat-Angabe
+2 _VERIFIED ja
+2 AGE 0
+1 DEAT
+2 DATE BET 1880 AND 1885
+2 PLAC Harburg, Hannover, Deutschland
+1 OCCU Schmied
+2 DATE FROM 1845 TO 1880
+1 RESI
+2 DATE ABT 1860
+2 ADDR Dorfstraße 3
+3 CITY Neugraben
+1 EVEN
+2 TYPE Auswanderung geplant
+2 DATE 31 FEB 1850
+1 FACT 633
+2 TYPE Ancestor Count
+1 NOTE Hinweis zum Beruf: Hufschmied.
+2 CONT Zweite Zeile der Notiz.
+2 CONC  und ein sehr langer Anhang
+1 NOTE @N1@
+1 _CUSTOMTAG Eigener Wert
+2 _SUB Unterwert
+1 REFN 4711
+1 CHAN
+2 DATE 2 NOV 2026
+3 TIME 08:39:48
+1 FAMS @F1@
+1 FAMS @F2@
+1 FAMC @F9@
+0 @I2@ INDI
+1 NAME Marie /Beispiel/
+2 SOUR @S1@
+3 PAGE Namensbeleg
+3 OBJE @O1@
+1 SEX F
+1 BIRT
+2 DATE ABT 1825
+2 PLAC Neugraben, Harburg, Hannover, Deutschland
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Karl /Musterfeld/
+1 SEX M
+1 BIRT
+2 DATE 1852
+2 PLAC Neugraben
+1 FAMC @F1@
+0 @I4@ INDI
+1 NAME Anna /Fremd/
+1 SEX F
+1 BIRT
+2 DATE Anfang des 19. Jahrhunderts
+1 FAMC @F2@
+2 PEDI adopted
+1 OBJE @O1@
+0 @I5@ INDI
+1 NAME Elise /Zweitfrau/
+1 SEX F
+1 FAMS @F2@
+0 @I6@ INDI
+1 NAME /Kopf/
+1 FAMC @F1@
+1 FAMS @F999@
+1 SOUR @S99@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 MARR
+2 DATE 1849
+2 PLAC Neugraben
+2 SOUR @S1@
+1 DIV
+2 DATE 1860
+1 NOTE Erste Ehe
+1 _FAMTAG Familienwert
+0 @F2@ FAM
+1 HUSB @I1@
+1 WIFE @I5@
+1 CHIL @I4@
+1 CHIL @I999@
+1 MARR
+2 DATE 1861
+0 @S1@ SOUR
+1 TITL Kirchenbuch Neugraben
+1 AUTH Pastor Beispiel
+1 PUBL Handschrift, Archiv Beispielstadt
+1 REPO @R1@
+2 CALN KB-1820
+1 _SQUELLE intern
+0 @R1@ REPO
+1 NAME Beispielarchiv Hamburg
+0 @O1@ OBJE
+1 FILE bilder/anna.jpg
+2 FORM jpg
+2 TITL Anna als Kind
+0 @N1@ NOTE Gemeinsame Notiz aus einem NOTE-Datensatz
+1 CONT mit zweiter Zeile
+0 TRLR

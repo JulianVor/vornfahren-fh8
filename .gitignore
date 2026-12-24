@@ -1,0 +1,31 @@
+# Build
+backend/target/
+frontend/dist/
+frontend/.angular/
+frontend/node_modules/
+
+# Laufzeitdaten (hochgeladene GEDCOM-Dateien, Medien)
+backend/data/
+data/
+
+# lokale Konfiguration
+.env
+*.local
+
+# eigene (private) GEDCOM-Dateien und Medien nicht versehentlich einchecken
+/*.ged
+/Medien/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Sicherungen und Exporte der Datenbank
+server/sicherungen/
+*.dump
+
+# enthaelt Angaben aus dem eigenen Stammbaum
+docs/Konzept-Familienzweige.md
+docs/Konzept-Ortspflege.md

@@ -1,0 +1,252 @@
+﻿--[[
+@Title: Vornfahren FH synchronisieren
+@Type: Standard
+@Author: Vornfahren FH
+@Version: 2.0
+@LastUpdated: 24 Dec 2026
+@Description: Speichert das Projekt (nach Rückfrage) und schickt diesen Stand an „Vornfahren FH“.
+Beim ersten Mal fragt das Plugin nach der Adresse und öffnet den Browser, wo Sie die Verbindung erlauben.
+Das Plugin liest nur; an Ihren Daten wird nichts geändert.
+]]
+
+fhInitialise(8, 0, 0, "save_required")
+fhSetStringEncoding("UTF-8")
+
+local TITLE = "Vornfahren FH"
+local DEFAULT_ADDRESS = "http://localhost:4210"
+
+local fhfu = require("fhFileUtils")
+require("luacom")
+
+local function message(text, icon, buttons)
+  return fhMessageBox(TITLE .. "\n\n" .. text, buttons or "MB_OK", icon or "MB_ICONINFORMATION")
+end
+
+-- byteweise, damit auch Umlaute richtig ankommen
+local function encode(text)
+  return (text:gsub("[^A-Za-z0-9%-%._~]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+
+local function decode(text)
+  return (text:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
+-- Die Projektdatei geht als Base64 auf den Weg: reiner ASCII-Text kommt unverändert an
+local BASE64 = {}
+do
+  local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  for i = 0, 63 do BASE64[i] = alphabet:sub(i + 1, i + 1) end
+end
+
+local function base64(data)
+  local out = {}
+  for i = 1, #data, 3 do
+    local a, b, c = data:byte(i, i + 2)
+    local n = (a << 16) | ((b or 0) << 8) | (c or 0)
+    out[#out + 1] = BASE64[n >> 18] .. BASE64[(n >> 12) & 63]
+      .. (b and BASE64[(n >> 6) & 63] or "=") .. (c and BASE64[n & 63] or "=")
+  end
+  return table.concat(out)
+end
+
+-- Adresse und Schlüssel, je Windows-Benutzer ----------------------------------------------------------
+
+local function settingsFile()
+  local name = fhGetPluginDataFileName("CURRENT_USER")
+  if name == nil or name == "" then return nil end
+  return fhConvertUTF8toANSI(name .. ".ini")
+end
+
+local function loadSettings()
+  local settings = {}
+  local name = settingsFile()
+  local file = name and io.open(name, "r")
+  if file then
+    for line in file:lines() do
+      local key, value = line:match("^(%a+)=(.*)$")
+      if key == "address" or key == "key" then settings[key] = value end
+    end
+    file:close()
+  end
+  return settings
+end
+
+local function saveSettings(settings)
+  local name = settingsFile()
+  local file = name and io.open(name, "w")
+  if not file then
+    message("Die Verbindung konnte nicht gespeichert werden. Beim nächsten Mal müssen Sie sie erneut erlauben.",
+      "MB_ICONEXCLAMATION")
+    return
+  end
+  file:write("address=" .. (settings.address or "") .. "\n")
+  if settings.key then file:write("key=" .. settings.key .. "\n") end
+  file:close()
+end
+
+-- Adresse ---------------------------------------------------------------------------------------------
+
+local function normalize(text)
+  local entered = (text or ""):match("^%s*(.-)%s*$")
+  local scheme, rest = entered:match("^(%a[%w+.-]*)://(.*)$")
+  local host = (rest or entered):match("^([^/?#]*)")
+  if host == "" or host:find("[%s@\"]") then return nil, "Das ist keine gültige Adresse." end
+  local name = host:gsub(":%d+$", ""):lower()
+  local here = name == "localhost" or name == "127.0.0.1" or name == "[::1]"
+  scheme = scheme and scheme:lower() or (here and "http" or "https")
+  if scheme ~= "http" and scheme ~= "https" then return nil, "Das ist keine gültige Adresse." end
+  if scheme == "http" and not here then
+    return nil, "Zu einem anderen Rechner geht es nur verschlüsselt: Die Adresse muss mit https:// beginnen."
+  end
+  return scheme .. "://" .. host
+end
+
+local function askAddress(current)
+  require("iuplua")
+  iup.SetGlobal("UTF8MODE", "YES")
+  local entered = current or DEFAULT_ADDRESS
+  while true do
+    local ok, value = iup.GetParam(TITLE, nil,
+      "Adresse von Vornfahren FH (wie im Browser): %s\n", entered)
+    if not ok or ok == 0 then return nil end
+    local address, problem = normalize(value)
+    if address then return address end
+    message(problem, "MB_ICONEXCLAMATION")
+    entered = value
+  end
+end
+
+-- Verbindung ------------------------------------------------------------------------------------------
+
+-- Antwort {status, text, message} oder nil und der Grund, wenn niemand antwortet
+local function request(method, url, headers, body)
+  local ok, result = pcall(function()
+    local http = luacom.CreateObject("WinHttp.WinHttpRequest.5.1")
+    http:Open(method, url, false)
+    http:SetTimeouts(15000, 15000, 600000, 600000) -- das Einlesen dauert bei großen Projekten etwa eine Minute
+    for name, value in pairs(headers or {}) do http:SetRequestHeader(name, value) end
+    if body then http:Send(body) else http:Send() end
+    local answer = {status = http.Status, text = http.ResponseText or ""}
+    pcall(function() answer.message = decode(http:GetResponseHeader("X-Vornfahren-Message")) end)
+    return answer
+  end)
+  if ok and type(result.status) == "number" then return result end
+  return nil, tostring(result)
+end
+
+-- true: der Anwender will eine andere Adresse eingeben
+local function unreachable(address)
+  local hint = address:find("//localhost", 1, true) or address:find("//127.0.0.1", 1, true)
+  return message("„Vornfahren FH“ ist unter " .. address .. " nicht erreichbar.\n"
+    .. (hint and "Bitte mit starten.cmd starten und das Plugin noch einmal ausführen.\n" or "")
+    .. "\nMöchten Sie eine andere Adresse eingeben?", "MB_ICONEXCLAMATION", "MB_YESNO") == "Yes"
+end
+
+local function openBrowser(url)
+  pcall(function() luacom.CreateObject("Shell.Application"):ShellExecute(url) end)
+end
+
+-- Ergebnis: "ok", "address" (andere Adresse eingeben) oder "stop"
+local function connect(settings)
+  local computer = os.getenv("COMPUTERNAME") or "Family Historian"
+  local started = request("POST", settings.address .. "/api/fh/connect?name=" .. encode(computer))
+  if not started or started.status >= 500 then
+    return unreachable(settings.address) and "address" or "stop"
+  end
+  local device = started.text:match('"device"%s*:%s*"([%w_%-]+)"')
+  local code = started.text:match('"code"%s*:%s*"([%u%d%-]+)"')
+  if started.status ~= 200 or not device or not code then
+    return message("Unter " .. settings.address .. " antwortet kein passendes „Vornfahren FH“.\n\nMöchten Sie eine andere Adresse eingeben?",
+      "MB_ICONEXCLAMATION", "MB_YESNO") == "Yes" and "address" or "stop"
+  end
+
+  local page = settings.address .. "/verbinden?code=" .. code
+  openBrowser(page)
+  local note = ""
+  while true do
+    local answer = message(note .. "Ihr Browser öffnet sich. Melden Sie sich dort an, vergleichen Sie den Code und klicken Sie auf „Erlauben“.\n\n"
+      .. "Code: " .. code .. "\n\nDanach hier auf OK.\n\nFalls sich nichts geöffnet hat:\n" .. page,
+      "MB_ICONINFORMATION", "MB_OKCANCEL")
+    if answer ~= "OK" then return "stop" end
+    local got = request("POST", settings.address .. "/api/fh/connect/key", {["X-Vornfahren-Device"] = device})
+    if not got or got.status >= 500 then
+      note = "„Vornfahren FH“ antwortet gerade nicht.\n\n"
+    elseif got.status == 202 then
+      note = "Die Verbindung ist noch nicht erlaubt.\n\n"
+    else
+      settings.key = got.status == 200 and got.text:match('"key"%s*:%s*"([%w_%-]+)"') or nil
+      if settings.key then
+        saveSettings(settings)
+        return "ok"
+      end
+      message("Die Anfrage ist abgelaufen. Bitte starten Sie das Plugin noch einmal.", "MB_ICONEXCLAMATION")
+      return "stop"
+    end
+  end
+end
+
+-- Senden ----------------------------------------------------------------------------------------------
+
+local function main()
+  local path = fhGetContextInfo("CI_GEDCOM_FILE")
+  if path == nil or path == "" then
+    message("Bitte zuerst ein Projekt öffnen und speichern.", "MB_ICONEXCLAMATION")
+    return
+  end
+  local content, problem = fhfu.fileGetContents(path)
+  if not content then
+    message("Die Projektdatei konnte nicht gelesen werden:\n" .. tostring(problem), "MB_ICONSTOP")
+    return
+  end
+  local body = base64(content)
+
+  local settings = loadSettings()
+  for _ = 1, 5 do
+    if not settings.address or settings.address == "" then
+      settings.address = askAddress()
+      settings.key = nil
+      if not settings.address then return end
+    end
+
+    local state = "ok"
+    if not settings.key then state = connect(settings) end
+    if state == "stop" then return end
+
+    if state == "ok" then
+      local answer = request("POST", settings.address .. "/api/fh/sync?path=" .. encode(path), {
+        ["Authorization"] = "Bearer " .. settings.key,
+        ["Content-Type"] = "text/plain",
+        ["Content-Transfer-Encoding"] = "base64",
+      }, body)
+      -- ein Serverfehler ohne Meldung der Anwendung kommt von davor: dort antwortet niemand
+      if not answer or (answer.status >= 500 and not answer.text:find('"status"', 1, true)) then
+        if not unreachable(settings.address) then return end
+        state = "address"
+      elseif answer.status == 401 then
+        if message("Die Verbindung wurde getrennt. Möchten Sie neu verbinden?", "MB_ICONQUESTION", "MB_YESNO") ~= "Yes" then
+          return
+        end
+        settings.key = nil
+        saveSettings(settings)
+      elseif answer.status ~= 200 then
+        message("Die Synchronisierung wurde abgelehnt:\n" .. (answer.message or ("Fehler " .. answer.status)), "MB_ICONSTOP")
+        return
+      elseif answer.text:find('"changed":false', 1, true) then
+        message("Keine Änderungen seit der letzten Synchronisierung.")
+        return
+      else
+        message("Übertragen: " .. (answer.text:match('"persons":(%d+)') or "?") .. " Personen, "
+          .. (answer.text:match('"families":(%d+)') or "?") .. " Familien.")
+        return
+      end
+    end
+
+    if state == "address" then
+      local address = askAddress(settings.address)
+      if not address then return end
+      settings.address, settings.key = address, nil
+    end
+  end
+end
+
+main()

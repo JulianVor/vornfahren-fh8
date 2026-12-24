@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "backend\\mvnw.cmd -B -f backend\\pom.xml spring-boot:run"],
+      "port": 8090
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "npm --prefix frontend start"],
+      "port": 4210
+    }
+  ]
+}

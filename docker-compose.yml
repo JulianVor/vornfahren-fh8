@@ -1,0 +1,23 @@
+# Lokale Entwicklungsdatenbank für Vornfahren FH (PostgreSQL). Start: docker compose up -d
+name: vornfahren-fh8
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: vornfahren-fh8-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-vornfahren_fh8}
+      POSTGRES_USER: ${DB_USER:-vornfahren}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-vornfahren}
+    ports:
+      - "${DB_PORT:-5434}:5432"
+    volumes:
+      - vornfahren-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-vornfahren} -d ${DB_NAME:-vornfahren_fh8}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  vornfahren-pgdata:

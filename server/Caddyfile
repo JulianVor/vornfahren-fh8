@@ -1,0 +1,38 @@
+{
+	admin off
+	servers {
+		# Nur wenn ein anderer Webserver davorsteht, gelten dessen Angaben zu Absender und Verschluesselung.
+		# Ohne Einstellung ist hier eine Adresse eingetragen, die es nicht gibt.
+		trusted_proxies static {$TRUSTED_PROXIES:192.0.2.1/32}
+	}
+}
+
+# SITE_ADDRESS: die Domain (dann holt Caddy selbst ein Zertifikat) oder ":80" zum Testen ohne Domain
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		# Browser sollen nach dem ersten Besuch nur noch verschluesselt kommen (wirkt nur ueber HTTPS)
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy vornfahren-app:8090 {
+			# Ohne den Port haelt das Backend Anfragen an z. B. localhost:8080 fuer fremd und weist sie ab
+			header_up X-Forwarded-Port {http.request.port}
+		}
+	}
+
+	handle {
+		root * /srv
+		# Dateien mit Pruefsumme im Namen duerfen lange zwischengespeichert werden, die Startseite nicht
+		@built path_regexp -[A-Z0-9]{8}\.(js|css|woff2?)$
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		@fresh not path_regexp -[A-Z0-9]{8}\.(js|css|woff2?)$
+		header @fresh Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

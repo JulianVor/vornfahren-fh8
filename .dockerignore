@@ -1,0 +1,12 @@
+# Nur die Quellen gehoeren in die Images
+.git
+.claude
+**/node_modules
+frontend/dist
+frontend/.angular
+backend/target
+backend/data
+data
+**/.env
+server/sicherungen
+**/*.dump

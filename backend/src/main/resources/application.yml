@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: vornfahren
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/vornfahren_fh8}
+    username: ${DB_USER:vornfahren}
+    password: ${DB_PASSWORD:vornfahren}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 100
+          time_zone: UTC
+        default_batch_fetch_size: 100
+        # Der GEDCOM-Import schreibt in Phasen (Eltern-Zeilen -> Ereignisse -> Zitate), da sich die Entitaeten ueber
+        # UUID-Spalten (nicht ueber Hibernate-Assoziationen) referenzieren; innerhalb einer Phase darf Hibernate sortieren.
+        order_inserts: true
+        order_updates: true
+        create_empty_composites:
+          enabled: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: ${MAX_UPLOAD_SIZE:512MB}
+      max-request-size: ${MAX_UPLOAD_SIZE:512MB}
+
+server:
+  port: ${SERVER_PORT:8090}
+  servlet:
+    session:
+      timeout: 2h
+      cookie:
+        name: VFSESSION
+        http-only: true
+        same-site: lax
+  error:
+    include-message: always
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+vornfahren:
+  auth:
+    # Vom selben Rechner aus: Ersteinrichtung ohne Code, Plugin ohne Anmeldung, Zugriff auf Dateien und Ordner.
+    # Auf einem Server im Netz ausschalten (LOCAL_ACCESS=false).
+    local-access: ${LOCAL_ACCESS:true}
+    # Erlaubt die Ersteinrichtung auch von einem anderen Rechner aus
+    setup-code: ${SETUP_CODE:}
+    # Passwort vergessen: einmal mit RECOVERY=true starten und auf der Einrichtungsseite ein neues setzen
+    recovery: ${RECOVERY:false}
+  storage:
+    # Hochgeladene GEDCOM-Dateien (bis zur Bestaetigung) und Fotos/Dokumente
+    import-dir: ${IMPORT_DIR:./data/imports}
+    media-dir: ${MEDIA_DIR:./data/media}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4210}
+  sample-data:
+    # Legt beim Start einen fiktiven Beispielstammbaum an (nur wenn noch kein Baum existiert)
+    enabled: ${SAMPLE_DATA:false}
+  # Einmalige Uebernahme der GOV-Zuordnungen: Datenbank der bisherigen Anwendung, wird nur gelesen
+  takeover:
+    url: ${TAKEOVER_DB_URL:jdbc:postgresql://localhost:5432/vornfahren}
+    user: ${TAKEOVER_DB_USER:vornfahren}
+    password: ${TAKEOVER_DB_PASSWORD:vornfahren}
+  gov:
+    # http = echter GOV-Webservice (Standard; bei Ausfall arbeitet die Anwendung mit lokalen Daten/Cache weiter),
+    # none = GOV deaktiviert (rein lokal)
+    mode: ${GOV_MODE:http}
+    base-url: ${GOV_BASE_URL:https://gov.genealogy.net}
+    cache-ttl-days: ${GOV_CACHE_TTL_DAYS:30}
+    timeout-seconds: ${GOV_TIMEOUT_SECONDS:8}
+    attribution: >-
+      Historische Ortsdaten: GOV - Geschichtliches Ortsverzeichnis, Verein fuer Computergenealogie e.V.
+      (https://gov.genealogy.net/). Es gelten die dort genannten Lizenzbedingungen.
+
+logging:
+  level:
+    de.vornfahren: INFO

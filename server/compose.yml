@@ -1,0 +1,86 @@
+# Vornfahren FH auf einem Server. Einstellungen stehen in .env (siehe env.example); Start: ./einrichten.sh
+name: vornfahren-server
+
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vornfahren_fh8
+      POSTGRES_USER: vornfahren
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # ueber TCP: waehrend der Ersteinrichtung hoert die Datenbank nur auf dem internen Socket
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U vornfahren -d vornfahren_fh8"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logs
+
+  app:
+    mem_limit: ${APP_MEMORY:-1536m}
+    networks:
+      default:
+        aliases: [vornfahren-app]
+    build: {context: .., dockerfile: server/app.Dockerfile}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/vornfahren_fh8
+      DB_USER: vornfahren
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Im Netz gibt es keine Sonderrechte fuer "denselben Rechner"
+      LOCAL_ACCESS: "false"
+      SETUP_CODE: ${SETUP_CODE:-}
+      RECOVERY: ${RECOVERY:-false}
+      # Caddy davor meldet, dass die Verbindung verschluesselt ist und von wem sie kommt
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+    volumes:
+      - appdata:/data
+    logging: *logs
+
+  # eindeutige Namen: im Netzwerk eines vorhandenen Webservers gibt es oft schon "web" oder "app"
+  vornfahren-web:
+    build: {context: .., dockerfile: server/web.Dockerfile}
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-192.0.2.1/32}
+    ports:
+      - "${BIND:-127.0.0.1}:${HTTP_PORT:-8480}:80"
+      - "${BIND:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+    logging: *logs
+
+  # Jeden Tag eine Sicherung der Datenbank nach ./sicherungen, die letzten 14 Tage bleiben
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./sicherungen:/sicherungen
+      - ./sichern.sh:/sichern.sh:ro
+    # erst nach dem Start der Anwendung, damit beim ersten Mal nicht die leere Datenbank gesichert wird
+    entrypoint: ["sh", "-c", "sleep 120; while true; do sh /sichern.sh; sleep 86400; done"]
+    logging: *logs
+
+volumes:
+  pgdata:
+  appdata:
+  caddydata:
+  caddyconfig:
