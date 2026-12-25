@@ -23,8 +23,22 @@ public class MediaController {
 
     private final MediaService service;
 
-    public MediaController(MediaService service) {
+    private final Thumbnails thumbnails;
+
+    public MediaController(MediaService service, Thumbnails thumbnails) {
         this.service = service;
+        this.thumbnails = thumbnails;
+    }
+
+    @GetMapping(value = "/media/{id}/thumbnail", produces = MediaType.IMAGE_JPEG_VALUE)
+    @io.swagger.v3.oas.annotations.Operation(summary = "Verkleinertes Vorschaubild eines Bildes", description = "404, wenn es keine gibt.")
+    public ResponseEntity<byte[]> thumbnail(@PathVariable UUID id) {
+        return service.thumbnailSource(id).flatMap(s -> thumbnails.of(s.path(), s.sha256()))
+                .map(image -> ResponseEntity.ok()
+                        .header("X-Content-Type-Options", "nosniff")
+                        .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate())
+                        .body(image))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     public record LinkFolderRequest(@jakarta.validation.constraints.NotNull UUID treeId,

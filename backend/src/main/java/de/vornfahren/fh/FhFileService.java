@@ -222,29 +222,34 @@ public class FhFileService {
 
     /** Löscht Dateien, die kein Stammbaum mehr braucht, und liegengebliebene halbe Übertragungen. */
     private void sweep() {
-        Path blobs = root.resolve("blobs");
-        if (!Files.isDirectory(blobs)) {
-            return;
-        }
         synchronized (storeLock) {
             Set<String> needed = new HashSet<>(jdbc.sql("SELECT DISTINCT sha256 FROM fh_files").query(String.class).list());
             Instant old = Instant.now().minus(ABANDONED);
-            try {
-                Files.walkFileTree(blobs, new SimpleFileVisitor<>() {
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
-                        boolean unused = name.endsWith(".part") ? attributes.lastModifiedTime().toInstant().isBefore(old)
-                                : !needed.contains(name);
-                        if (unused) {
-                            Files.deleteIfExists(file);
-                        }
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
+            // auch die Vorschaubilder: sie heißen wie ihr Original
+            for (Path folder : List.of(root.resolve("blobs"), root.resolve("thumbs"))) {
+                if (Files.isDirectory(folder)) {
+                    deleteUnused(folder, needed, old);
+                }
             }
+        }
+    }
+
+    private static void deleteUnused(Path folder, Set<String> needed, Instant old) {
+        try {
+            Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                    String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+                    boolean unused = name.endsWith(".part") ? attributes.lastModifiedTime().toInstant().isBefore(old)
+                            : !needed.contains(name.replaceFirst("\\.jpg$", ""));
+                    if (unused) {
+                        Files.deleteIfExists(file);
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

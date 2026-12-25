@@ -80,12 +80,15 @@ export interface Citation {
 }
 export interface MediaDto {
   id: string; title?: string; contentType?: string; fileSize?: number; hasFile: boolean; originalFileRef?: string;
-  primary: boolean; image: boolean; url?: string;
+  primary: boolean; image: boolean; url?: string; thumbnailUrl?: string;
 }
+
+/** Bild oder Dokument einer Person; contexts: woran es hängt (leer: an der Person selbst). */
+export interface PersonFile { media: MediaDto; contexts: string[]; }
 
 export interface PersonDetail {
   summary: PersonSummary; notes?: string; version: number; names: NameDto[]; events: EventDto[]; relatives: Relatives;
-  timeline: TimelineItem[]; citations: Citation[]; media: MediaDto[];
+  timeline: TimelineItem[]; citations: Citation[]; media: MediaDto[]; files: PersonFile[];
 }
 
 // ---- Stammbaum-Graph

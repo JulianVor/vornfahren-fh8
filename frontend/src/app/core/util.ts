@@ -57,3 +57,22 @@ export function formatBytes(n: number): string {
   if (n < 1024 * 1024) { return `${(n / 1024).toFixed(1)} KB`; }
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** Titel aus Family Historian, sonst der Dateiname. */
+export function fileName(m: { title?: string; originalFileRef?: string }): string {
+  return m.title || m.originalFileRef?.split(/[\\/]/).pop() || 'Datei';
+}
+
+const FILE_KINDS: [string, string][] = [['pdf', 'PDF'], ['wordprocessing', 'Word'], ['msword', 'Word'], ['rtf', 'Text'],
+  ['spreadsheet', 'Tabelle'], ['ms-excel', 'Tabelle'], ['presentation', 'Präsentation'], ['powerpoint', 'Präsentation'],
+  ['djvu', 'DjVu'], ['text/', 'Text']];
+
+export function fileKind(contentType?: string): string {
+  return FILE_KINDS.find(([part]) => contentType?.includes(part))?.[1] ?? 'Datei';
+}
+
+export function fileSize(bytes?: number): string {
+  if (!bytes) { return ''; }
+  return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB'
+    : Math.ceil(bytes / 1024) + ' KB';
+}

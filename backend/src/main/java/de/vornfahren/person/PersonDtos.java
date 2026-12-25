@@ -58,7 +58,11 @@ public final class PersonDtos {
 
     public record PersonDetailDto(PersonSummaryDto summary, String notes, Long version, List<NameDto> names,
                                   List<EventDto> events, RelativesDto relatives, List<TimelineItemDto> timeline,
-                                  List<CitationDto> citations, List<MediaDto> media) {
+                                  List<CitationDto> citations, List<MediaDto> media, List<PersonFileDto> files) {
+    }
+
+    /** @param contexts woran die Datei hängt, z. B. „Geburt 1901 · Kirchenbuch“; leer: an der Person selbst */
+    public record PersonFileDto(MediaDto media, List<String> contexts) {
     }
 
     public record PersonSearchCriteria(UUID treeId, String q, String given, String surname, Integer birthYearFrom,

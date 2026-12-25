@@ -9,15 +9,17 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { Certainty, PartnerFamily, PersonDetail, PlaceRef, Relationship, Associations, Participant } from '../../core/models';
 import { StateService } from '../../core/state.service';
-import { CERTAINTY_LABEL, SEX_LABEL, lifespan, placeLabel, placeLabelOther } from '../../core/util';
+import { CERTAINTY_LABEL, SEX_LABEL, fileName, lifespan, placeLabel, placeLabelOther } from '../../core/util';
 import { PlaceModeComponent } from '../../shared/place-mode.component';
 import { LifeJourneyComponent } from '../map/life-journey.component';
+import { PersonFilesComponent } from './person-files.component';
 
 const KIND_ICON: Record<string, string> = { OWN: 'event', FAMILY: 'favorite', CHILD_BIRTH: 'child_care', RELATIVE_DEATH: 'sentiment_dissatisfied' };
 
 @Component({
   selector: 'app-person-detail',
-  imports: [RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatTooltipModule, LifeJourneyComponent, PlaceModeComponent],
+  imports: [RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatTooltipModule, LifeJourneyComponent, PlaceModeComponent,
+    PersonFilesComponent],
   template: `
     @if (detail(); as d) {
       <div class="page">
@@ -37,6 +39,7 @@ const KIND_ICON: Record<string, string> = { OWN: 'event', FAMILY: 'favorite', CH
             <a mat-button [href]="'personen/' + d.summary.id + '#familie'">Familie</a>
             <a mat-button [href]="'personen/' + d.summary.id + '#lebenslauf'">Lebenslauf</a>
             <a mat-button [href]="'personen/' + d.summary.id + '#quellen'">Quellen</a>
+            <a mat-button [href]="'personen/' + d.summary.id + '#medien'">Bilder und Dokumente{{ d.files.length ? ' (' + d.files.length + ')' : '' }}</a>
           </nav>
           <div class="profile-actions">
             <a mat-stroked-button routerLink="/verwandtschaft" [queryParams]="{ a: d.summary.id }"><mat-icon>family_restroom</mat-icon> Verwandtschaft</a>
@@ -219,10 +222,10 @@ const KIND_ICON: Record<string, string> = { OWN: 'event', FAMILY: 'favorite', CH
                           @for (m of c.media; track m.id) {
                             @if (m.hasFile && m.url) {
                               <a class="doc" [href]="m.url" target="_blank" rel="noopener" [matTooltip]="m.title || m.originalFileRef || ''">
-                                @if (m.image) { <img [src]="m.url" [alt]="m.title ?? 'Dokument'" loading="lazy"> } @else { <mat-icon>description</mat-icon> }
-                                <span>{{ m.title || m.originalFileRef }}</span></a>
+                                @if (m.thumbnailUrl) { <img [src]="m.thumbnailUrl" [alt]="name(m)" loading="lazy"> } @else { <mat-icon>description</mat-icon> }
+                                <span>{{ name(m) }}</span></a>
                             } @else {
-                              <span class="doc missing" [matTooltip]="m.originalFileRef || ''"><mat-icon>link_off</mat-icon><span>{{ m.title || 'Datei fehlt' }}</span></span>
+                              <span class="doc missing" [matTooltip]="'Noch nicht übertragen'"><mat-icon>link_off</mat-icon><span>{{ name(m) }}</span></span>
                             }
                           }
                         </div>
@@ -233,26 +236,12 @@ const KIND_ICON: Record<string, string> = { OWN: 'event', FAMILY: 'favorite', CH
               </mat-card-content>
             </mat-card>
 
-            <mat-card>
-              <mat-card-header><mat-card-title>Fotos und Dokumente</mat-card-title></mat-card-header>
-              <mat-card-content>
-                <div class="gallery">
-                  @for (m of d.media; track m.id) {
-                    <div class="media">
-                      @if (m.hasFile && m.image) { <a [href]="m.url" target="_blank" rel="noopener"><img [src]="m.url" [alt]="m.title ?? 'Foto'"></a> }
-                      @else if (m.hasFile) { <a [href]="m.url" target="_blank" rel="noopener"><mat-icon class="big">description</mat-icon></a> }
-                      @else { <mat-icon class="big muted">link_off</mat-icon> }
-                      <div class="small">{{ m.title || m.originalFileRef }}</div>
-                      @if (!m.hasFile) {
-                        <div class="muted small">Datei fehlt – den Bilderordner können Sie unter <a class="link" routerLink="/einstellungen">Einstellungen</a> angeben.</div>
-                      } @else if (m.primary) { <span class="chip ok">Hauptfoto</span> }
-                    </div>
-                  } @empty { <div class="muted small">Keine Medien.</div> }
-                </div>
-              </mat-card-content>
-            </mat-card>
           </div>
         </div>
+        <mat-card id="medien" class="files" tabindex="-1" aria-label="Bilder und Dokumente">
+          <mat-card-header><mat-card-title>Bilder und Dokumente</mat-card-title></mat-card-header>
+          <mat-card-content><app-person-files [files]="d.files" /></mat-card-content>
+        </mat-card>
         <app-life-journey class="journey" [personId]="d.summary.id" />
       </div>
     } @else if (error()) {
@@ -263,6 +252,7 @@ const KIND_ICON: Record<string, string> = { OWN: 'event', FAMILY: 'favorite', CH
   `,
   styles: `
     .journey { display: block; margin-top: 16px; }
+    .files { margin-top: 16px; }
     .profile-header { display: grid; grid-template: "identity actions" auto "sections sections" auto / minmax(0, 1fr) auto; gap: 4px 8px; }
     .identity { grid-area: identity; display: flex; gap: 12px; align-items: center; overflow-wrap: anywhere; }
     .section-links { grid-area: sections; display: flex; gap: 4px; flex-wrap: wrap; }
@@ -295,9 +285,6 @@ const KIND_ICON: Record<string, string> = { OWN: 'event', FAMILY: 'favorite', CH
     .kids { display: flex; flex-direction: column; gap: 2px; padding-left: 16px; margin-top: 4px; }
     .person { display: inline-flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
     .quote { font-style: italic; color: var(--mat-sys-on-surface-variant); }
-    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
-    .media { text-align: center; } .media img { width: 100%; height: 100px; object-fit: cover; border-radius: 8px; }
-    .big { font-size: 56px; width: 56px; height: 56px; }
     .place { padding: 4px 0; }
     .docs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .doc { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; padding: 2px 8px 2px 2px; border-radius: 8px;
@@ -328,7 +315,13 @@ export class PersonDetailComponent {
 
   protected readonly lifeEvents = computed(() => (this.detail()?.events ?? []).filter(e => e.type === 'BIRT' || e.type === 'DEAT'));
   protected readonly life = (p?: { birthYear?: number; deathYear?: number; birthDate?: string; deathDate?: string }) => lifespan(p ?? this.detail()?.summary ?? {});
-  protected readonly photo = computed(() => this.detail()?.media.find(m => m.primary && m.hasFile && m.image)?.url ?? null);
+  /** Das gewählte Hauptfoto, sonst wie in Family Historian das erste Bild direkt an der Person. */
+  protected readonly photo = computed(() => {
+    const pictures = (this.detail()?.media ?? []).filter(m => m.hasFile && m.image);
+    const chosen = pictures.find(m => m.primary) ?? pictures[0];
+    return chosen ? chosen.thumbnailUrl ?? chosen.url ?? null : null;
+  });
+  protected readonly name = fileName;
   protected readonly places = computed(() => {
     const out: { key: string; ref: PlaceRef; what: string }[] = [];
     const seen = new Set<string>();
@@ -374,7 +367,7 @@ export class PersonDetailComponent {
     afterRenderEffect(() => {
       const id = this.displayedId();
       const anchor = this.fragment();
-      if (id && anchor && ['familie', 'lebenslauf', 'quellen'].includes(anchor)) {
+      if (id && anchor && ['familie', 'lebenslauf', 'quellen', 'medien'].includes(anchor)) {
         document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
       }
     });

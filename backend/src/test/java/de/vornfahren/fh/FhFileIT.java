@@ -175,6 +175,34 @@ class FhFileIT extends AbstractIT {
     }
 
     @Test
+    void aPictureHasAThumbnailForItsOwnerWhichGoesWithTheTree() throws Exception {
+        var image = new java.awt.image.BufferedImage(40, 30, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", out);
+        byte[] photo = out.toByteArray();
+        assertThat(upload(key, PHOTO, photo).getStatus()).isEqualTo(204);
+        UUID media = mediaId(PHOTO);
+
+        var thumbnail = perform(get("/api/media/" + media + "/thumbnail").with(user(me)));
+        assertThat(thumbnail.getStatus()).isEqualTo(200);
+        assertThat(thumbnail.getContentType()).startsWith("image/jpeg");
+        assertThat(thumbnail.getHeader("Cache-Control")).contains("private").contains("max-age");
+        assertThat(perform(get("/api/media/" + media + "/thumbnail").with(user(account()))).getStatus()).isEqualTo(404);
+        assertThat(perform(get("/api/media/" + mediaId(LETTER) + "/thumbnail").with(user(me))).getStatus()).isEqualTo(404);
+
+        String sha = hex(photo);
+        Path kept = Path.of(mediaDir, "thumbs", sha.substring(0, 2), sha + ".jpg");
+        assertThat(kept).exists();
+        listing(key);
+        assertThat(kept).as("wird mit dem Original aufgehoben").exists();
+
+        UUID tree = jdbc.sql("SELECT tree_id FROM tree_owners WHERE account_id = :account").param("account", me.id())
+                .query((rs, i) -> rs.getObject("tree_id", UUID.class)).single();
+        assertThat(perform(delete("/api/trees/" + tree).with(user(me)).with(csrf())).getStatus()).isEqualTo(204);
+        assertThat(kept).doesNotExist();
+    }
+
+    @Test
     void theSameContentIsStoredOnceButEveryoneHasToSendIt() throws Exception {
         assertThat(upload(key, PHOTO, bytes(500, 3)).getStatus()).isEqualTo(204);
         AccountPrincipal other = account();

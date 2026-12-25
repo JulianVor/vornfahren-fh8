@@ -38,7 +38,9 @@ Das Paket dafür liegt in `server/` (Docker, HTTPS über Caddy, tägliche Sicher
   `fh-plugin\Vornfahren FH synchronisieren.fh_lua` nach `C:\ProgramData\Calico Pie\Family Historian 8\Plugins` kopieren.
   Das Plugin verlangt, ungespeicherte Änderungen zu speichern, und liest sonst nur. Während des Sendens zeigt es in drei
   Schritten, wie weit es ist. Danach bietet es an, die verknüpften Bilder und Dokumente zu senden, die auf dem Server
-  noch fehlen (abbrechbar; beim nächsten Mal geht es mit dem Rest weiter).
+  noch fehlen (abbrechbar; beim nächsten Mal geht es mit dem Rest weiter). Die Personenseite zeigt alles, was zu einer
+  Person gehört – auch was an Ereignissen, an der Ehe oder an Quellenangaben hängt: Bilder als Vorschau mit Großansicht,
+  PDF und Text zum Öffnen im Browser, übrige Dokumente zum Herunterladen.
 
   **Beim ersten Mal verbinden:** Das Plugin fragt nach der Adresse, unter der Sie die Anwendung im Browser öffnen
   (`http://localhost:4210`), und öffnet dort den Browser. Anmelden, den Code vergleichen, „Erlauben“ klicken, dann in FH auf

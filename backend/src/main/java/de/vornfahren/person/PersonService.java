@@ -46,6 +46,7 @@ public class PersonService {
     private final RelativesService relativesService;
     private final SourceService sourceService;
     private final MediaService mediaService;
+    private final PersonFilesService files;
     private final TimelineService timeline;
     private final FamilyRepository families;
     private final FamilyMemberRepository members;
@@ -54,7 +55,7 @@ public class PersonService {
     public PersonService(PersonRepository persons, TreeRepository trees, EventRepository events, EventService eventService,
                          PersonSummaryService summaries, RelativesService relativesService, SourceService sourceService,
                          MediaService mediaService, TimelineService timeline, FamilyRepository families,
-                         FamilyMemberRepository members, RawRecordRepository rawRecords) {
+                         FamilyMemberRepository members, RawRecordRepository rawRecords, PersonFilesService files) {
         this.persons = persons;
         this.trees = trees;
         this.events = events;
@@ -63,6 +64,7 @@ public class PersonService {
         this.relativesService = relativesService;
         this.sourceService = sourceService;
         this.mediaService = mediaService;
+        this.files = files;
         this.timeline = timeline;
         this.families = families;
         this.members = members;
@@ -99,7 +101,8 @@ public class PersonService {
         Person p = require(id);
         return new PersonDetailDto(PersonMapper.toSummary(p), p.getNotes(), p.getVersion(),
                 p.getNames().stream().map(PersonMapper::toNameDto).toList(), eventService.forPerson(id),
-                relativesService.relatives(id), timeline.timeline(p), sourceService.forPerson(id), mediaService.forPerson(id));
+                relativesService.relatives(id), timeline.timeline(p), sourceService.forPerson(id), mediaService.forPerson(id),
+                files.forPerson(id));
     }
 
     @Transactional(readOnly = true)

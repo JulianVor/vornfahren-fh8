@@ -178,6 +178,22 @@ public class MediaService {
     }
 
 
+    /** Woraus eine Vorschau entsteht. */
+    public record Picture(Path path, String sha256) {
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Picture> thumbnailSource(UUID mediaId) {
+        Media m = require(mediaId);
+        if (!Thumbnails.readable(m.getContentType())) {
+            return Optional.empty();
+        }
+        return file(mediaId).map(f -> {
+            Path path = m.getExternalPath() != null ? Path.of(m.getExternalPath()) : root.resolve(m.getStoredFile()).normalize();
+            return new Picture(path, m.getSha256());
+        });
+    }
+
     /** Ergebnis der Zuordnung eines Medienordners. */
     public record LinkResult(int withoutFile, int linked, int notFound, int unsupportedType, int ambiguousNames,
                              List<String> notFoundExamples) {
