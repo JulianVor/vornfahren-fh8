@@ -94,6 +94,10 @@ Danach läuft alles unter `https://ihre-domain`; im Plugin geben Sie diese Adres
   **Tragen Sie dabei einen neuen `SETUP_CODE` ein:** Den bisherigen kennen alle, die sich damit registriert haben, und
   solange `RECOVERY` aktiv ist, könnte jede dieser Personen jedes Passwort neu setzen.
 * **Protokoll ansehen:** `docker compose logs app`
+* **Bilder und Dokumente** liegen im Docker-Speicher `appdata`, jede Datei nur einmal. Die Sicherung erfasst sie
+  **nicht**: Die Originale liegen in Family Historian, nach einem Verlust sendet das Plugin sie erneut. Der Server nimmt
+  keine Dateien mehr an, wenn weniger als 5 GB frei sind (`MIN_FREE_SPACE`), und höchstens 10 GB je Konto
+  (`FILES_PER_ACCOUNT`), beides in `.env` änderbar.
 
 ## Weitere Nutzer
 

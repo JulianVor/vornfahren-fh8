@@ -47,6 +47,11 @@ public class MediaService {
             Map.entry("ods", "application/vnd.oasis.opendocument.spreadsheet"),
             Map.entry("djvu", "image/vnd.djvu"));
 
+    /** Der Content-Type zur Endung des Pfads; leer, wenn der Dateityp nicht angenommen wird. */
+    public static Optional<String> contentTypeOf(String path) {
+        return Optional.ofNullable(TYPES.get(extension(path)));
+    }
+
     private final MediaRepository media;
     private final MediaLinkRepository links;
     private final TreeRepository trees;
@@ -261,7 +266,8 @@ public class MediaService {
             if (m.getStoredFile() != null) {
                 try {
                     Path p = root.resolve(m.getStoredFile()).normalize();
-                    if (p.startsWith(root)) {
+                    // Dateien aus Family Historian teilen sich mehrere Eintraege; sie raeumt FhFileService auf
+                    if (p.startsWith(root) && !p.startsWith(root.resolve("blobs"))) {
                         Files.deleteIfExists(p);
                     }
                 } catch (IOException ignored) {

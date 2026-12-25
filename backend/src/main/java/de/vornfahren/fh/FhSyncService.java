@@ -27,6 +27,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -43,7 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>der Stammbaum selbst und seine Nachnamen-Entscheidungen,</li>
  *   <li>die Orte mit GOV-Zuordnung und Pruefstand (wiedererkannt am Ortstext),</li>
- *   <li>die Kennungen der Personen (aus der FH-Datensatznummer abgeleitet) und damit Lesezeichen und Ausgangsperson.</li>
+ *   <li>die Kennungen der Personen (aus der FH-Datensatznummer abgeleitet) und damit Lesezeichen und Ausgangsperson,</li>
+ *   <li>die gesendeten Bilder und Dokumente (wiedererkannt am Pfad).</li>
  * </ul>
  * Koordinaten stammen allein aus der Datei.
  */
@@ -52,6 +54,8 @@ public class FhSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(FhSyncService.class);
     private static final int MAX_WARNINGS = 3000;
+    /** Prozent des Einlesens: alter Stand geloescht, Datensaetze uebernommen, alles in die Datenbank geschrieben */
+    private static final int WIPED = 5, PERSISTED = 85, WRITTEN = 93;
     private static final Pattern ROOT = Pattern.compile("(?m)^1 _ROOT @([^@]+)@");
     /** Reihenfolge wegen der Fremdschluessel; event_participants und Namen verschwinden mit Ereignissen bzw. Personen */
     private static final List<String> WIPE = List.of("events", "citations", "media", "families", "persons", "sources",
@@ -74,6 +78,7 @@ public class FhSyncService {
     private final EventParticipantService participants;
     private final TransactionTemplate tx;
     private final Access access;
+    private final FhFileService files;
     private final Path workDir;
     private final ReentrantLock running = new ReentrantLock();
 
@@ -82,8 +87,9 @@ public class FhSyncService {
 
     public FhSyncService(JdbcClient jdbc, TreeRepository trees, GedcomImportRepository imports, ImportWarningRepository warningsRepo,
                          GedcomPersister persister, EventParticipantService participants, PlatformTransactionManager tm,
-                         Access access, @Value("${vornfahren.storage.import-dir}") String importDir) {
+                         Access access, FhFileService files, @Value("${vornfahren.storage.import-dir}") String importDir) {
         this.access = access;
+        this.files = files;
         this.jdbc = jdbc;
         this.trees = trees;
         this.imports = imports;
@@ -116,6 +122,15 @@ public class FhSyncService {
                 .findFirst().orElse(null);
     }
 
+    /** Der Stammbaum, in den dieses Projekt beim anfragenden Konto gespiegelt ist. */
+    UUID treeOf(String sourcePath) {
+        Mirror mirror = known(projectName(sourcePath == null ? "" : sourcePath.strip().replaceAll("^\"|\"$", "")));
+        if (mirror == null) {
+            throw new BusinessRuleException("Dieses Projekt ist noch nicht synchronisiert. Bitte zuerst synchronisieren.");
+        }
+        return mirror.treeId();
+    }
+
     /** Liest die Projektdatei selbst (Synchronisieren aus der Oberflaeche; FH muss dafuer nicht laufen). */
     public SyncResult syncFile(String sourcePath) {
         Path file = projectFile(sourcePath);
@@ -124,19 +139,23 @@ public class FhSyncService {
         }
         try {
             Instant modified = Files.getLastModifiedTime(file).toInstant();
-            return sync(file.toString(), Files.readAllBytes(file), modified);
+            return sync(file.toString(), Files.readAllBytes(file), modified, percent -> { });
         } catch (IOException e) {
             throw new BusinessRuleException("Die Projektdatei konnte nicht gelesen werden: " + e.getMessage());
         }
     }
 
-    /** @param content Inhalt der Projektdatei, wie vom Plugin gesendet oder selbst gelesen */
-    public SyncResult sync(String sourcePath, byte[] content, Instant fileModified) {
+    /**
+     * @param content  Inhalt der Projektdatei, wie vom Plugin gesendet oder selbst gelesen
+     * @param progress erhält beim Einlesen, wie viele Prozent geschafft sind
+     */
+    public SyncResult sync(String sourcePath, byte[] content, Instant fileModified, IntConsumer progress) {
         // Der Pfad stammt vom Rechner des Absenders und wird nur als Text gelesen: der Server kann ein anderes System sein
         String source = sourcePath == null ? "" : sourcePath.strip().replaceAll("^\"|\"$", "");
         String project = projectName(source);
         String text = decode(content);
         check(text);
+        progress.accept(0);
         if (!running.tryLock()) {
             throw new BusinessRuleException("Es läuft bereits eine Synchronisierung. Bitte einen Moment warten.");
         }
@@ -153,7 +172,7 @@ public class FhSyncService {
             try {
                 Files.write(copy, content);
                 UUID treeId = tx.execute(s -> rebuild(known == null ? null : known.treeId(), project, source, copy,
-                        text, hash, content.length, fileModified));
+                        text, hash, content.length, fileModified, progress));
                 return new SyncResult(true, mirror(treeId));
             } finally {
                 Files.deleteIfExists(copy);
@@ -170,7 +189,7 @@ public class FhSyncService {
     }
 
     private UUID rebuild(UUID existing, String project, String sourcePath, Path copy, String text, String hash, long size,
-                         Instant fileModified) {
+                         Instant fileModified, IntConsumer progress) {
         UUID treeId = existing;
         if (treeId == null) {
             Tree t = new Tree();
@@ -183,6 +202,7 @@ public class FhSyncService {
                 .query((rs, i) -> rs.getObject("root_person_id", UUID.class)).list().stream().filter(java.util.Objects::nonNull)
                 .findFirst().orElse(null);
         WIPE.forEach(table -> jdbc.sql("DELETE FROM " + table + " WHERE tree_id = :tree").param("tree", tree).update());
+        progress.accept(WIPED);
 
         GedcomImport record = new GedcomImport();
         record.setTreeId(tree);
@@ -197,10 +217,12 @@ public class FhSyncService {
         WarningCollector warnings = new WarningCollector(record.getId(), MAX_WARNINGS);
         GedcomPersister.Counts counts;
         try {
-            counts = persister.persist(copy, tree, record.getId(), warnings, xref -> personId(tree, xref));
+            counts = persister.persist(copy, tree, record.getId(), warnings, xref -> personId(tree, xref),
+                    (done, total) -> progress.accept(WIPED + (PERSISTED - WIPED) * done / Math.max(1, total)));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        progress.accept(PERSISTED);
         participants.syncFromImport(tree);
         warningsRepo.saveAll(warnings.toList());
         record.setPersonsCount(counts.persons);
@@ -210,7 +232,9 @@ public class FhSyncService {
         record.setMediaCount(counts.media);
         record.setPlacesCount(counts.places);
         em.flush();
+        files.afterSync(tree);
 
+        progress.accept(WRITTEN);
         applyCoordinates(tree, counts);
         removeUnusedPlaces(tree);
         restoreRoot(tree, rootBefore, text);

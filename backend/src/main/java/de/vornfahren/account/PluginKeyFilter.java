@@ -12,8 +12,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Meldet eine Anfrage des Plugins mit seinem Schluessel an, nur fuer diesen einen Aufruf und nur fuer die Adresse zum
- * Senden. Ueberall sonst gilt der Schluessel nichts.
+ * Meldet eine Anfrage des Plugins mit seinem Schluessel an, nur fuer diesen einen Aufruf und nur zum Senden (Daten und
+ * Dateien) und zum Nachfragen dazu. Ueberall sonst gilt der Schluessel nichts.
  */
 class PluginKeyFilter extends OncePerRequestFilter {
 

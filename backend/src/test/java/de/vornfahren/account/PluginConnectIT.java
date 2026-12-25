@@ -34,6 +34,8 @@ class PluginConnectIT extends AbstractIT {
     JdbcClient jdbc;
     @Autowired
     AccountService accounts;
+    @Autowired
+    de.vornfahren.fh.SyncProgress running;
 
     MockMvc plain;
     AccountPrincipal owner;
@@ -148,6 +150,26 @@ class PluginConnectIT extends AbstractIT {
         var refused = remote(send(key, project, "kein GEDCOM, mit Umlaut ü".getBytes(StandardCharsets.UTF_8)));
         assertThat(refused.getStatus()).isEqualTo(422);
         assertThat(refused.getHeader("X-Vornfahren-Message")).isEqualTo("Das%20ist%20keine%20Datei%20aus%20Family%20Historian.");
+    }
+
+    @Test
+    void thePluginMayAskHowFarItsSendingIs() throws Exception {
+        String key = connect(owner);
+        var progress = get("/api/fh/sync/progress");
+        assertThat(remote(progress.header("Authorization", "Bearer " + key)).getStatus()).isEqualTo(204);
+        try (var run = running.start(owner.id())) {
+            run.upload(50, 200);
+            var answer = remote(get("/api/fh/sync/progress").header("Authorization", "Bearer " + key));
+            assertThat(answer.getContentAsString()).isEqualTo("{\"step\":\"UPLOAD\",\"percent\":25}");
+            run.imported(60);
+            assertThat(remote(get("/api/fh/sync/progress").header("Authorization", "Bearer " + key)).getContentAsString())
+                    .isEqualTo("{\"step\":\"IMPORT\",\"percent\":60}");
+            // ein anderes Konto sieht davon nichts
+            String foreign = connect(account());
+            assertThat(remote(get("/api/fh/sync/progress").header("Authorization", "Bearer " + foreign)).getStatus()).isEqualTo(204);
+        }
+        assertThat(remote(get("/api/fh/sync/progress").header("Authorization", "Bearer " + key)).getStatus()).isEqualTo(204);
+        assertThat(remote(get("/api/fh/sync/progress")).getStatus()).isEqualTo(401);
     }
 
     @Test

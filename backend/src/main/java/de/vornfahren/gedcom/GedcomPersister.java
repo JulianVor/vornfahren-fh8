@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
@@ -103,12 +104,12 @@ public class GedcomPersister {
     }
 
     public Counts persist(Path file, UUID treeId, UUID importId, WarningCollector warnings) throws IOException {
-        return persist(file, treeId, importId, warnings, xref -> null);
+        return persist(file, treeId, importId, warnings, xref -> null, (done, total) -> { });
     }
 
     /** @param personIds vorgegebene Kennung je Datensatznummer; null = neu erzeugen */
-    public Counts persist(Path file, UUID treeId, UUID importId, WarningCollector warnings, Function<String, UUID> personIds)
-            throws IOException {
+    public Counts persist(Path file, UUID treeId, UUID importId, WarningCollector warnings, Function<String, UUID> personIds,
+                          BiConsumer<Integer, Integer> progress) throws IOException {
         Ctx c = new Ctx();
         c.personIds = personIds;
         c.treeId = treeId;
@@ -117,8 +118,14 @@ public class GedcomPersister {
         c.places = new GedcomPlaceResolver(treeId, em, places, placeNames, placeAffiliations);
         c.mapper = null;
 
-        // Durchlauf 0: Notizen und Repositories
+        // Durchlauf 0: Notizen und Repositories; nebenbei zaehlen, was danach zu uebernehmen ist
+        int[] records = new int[2]; // uebernommen, insgesamt
+        Runnable done = () -> progress.accept(++records[0], records[1]);
         parser.parse(file, rec -> {
+            if ("INDI".equals(rec.tag()) || "FAM".equals(rec.tag())
+                    || (rec.xref() != null && ("SOUR".equals(rec.tag()) || "OBJE".equals(rec.tag())))) {
+                records[1]++;
+            }
             if ("NOTE".equals(rec.tag()) && rec.xref() != null) {
                 c.notes.put(rec.xref(), rec.value());
             } else if ("REPO".equals(rec.tag()) && rec.xref() != null) {
@@ -136,8 +143,10 @@ public class GedcomPersister {
             c.currentXref = rec.xref();
             if ("SOUR".equals(rec.tag()) && rec.xref() != null) {
                 persistSource(c, c.mapper.source(rec));
+                done.run();
             } else if ("OBJE".equals(rec.tag()) && rec.xref() != null) {
                 persistMedia(c, c.mapper.media(rec));
+                done.run();
             }
         });
         flush(c);
@@ -148,6 +157,7 @@ public class GedcomPersister {
                 c.currentLine = rec.lineNo();
                 c.currentXref = rec.xref();
                 persistPerson(c, c.mapper.person(rec));
+                done.run();
             }
         });
         flush(c);
@@ -158,6 +168,7 @@ public class GedcomPersister {
                 c.currentLine = rec.lineNo();
                 c.currentXref = rec.xref();
                 persistFamily(c, c.mapper.family(rec));
+                done.run();
             }
         });
         flush(c);

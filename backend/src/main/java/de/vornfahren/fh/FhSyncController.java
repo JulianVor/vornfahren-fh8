@@ -1,20 +1,19 @@
 package de.vornfahren.fh;
 
+import de.vornfahren.account.Access;
 import de.vornfahren.account.LocalOnly;
 import de.vornfahren.account.SelfScoped;
 import de.vornfahren.common.web.BusinessRuleException;
-import de.vornfahren.common.web.ForbiddenException;
 import io.swagger.v3.oas.annotations.Operation;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -29,15 +28,19 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/fh")
-public class FhSyncController {
+public class FhSyncController extends PluginEndpoints {
 
     public record FileRequest(String path) {
     }
 
     private final FhSyncService service;
+    private final SyncProgress progress;
+    private final Access access;
 
-    public FhSyncController(FhSyncService service) {
+    public FhSyncController(FhSyncService service, SyncProgress progress, Access access) {
         this.service = service;
+        this.progress = progress;
+        this.access = access;
     }
 
     @GetMapping("/mirrors")
@@ -52,8 +55,33 @@ public class FhSyncController {
             description = "path = Pfad der Datei im FH-Projekt. Das Plugin sendet den Inhalt als Base64.")
     public FhSyncService.SyncResult fromPlugin(@RequestParam String path,
                                                @RequestHeader(name = "Content-Transfer-Encoding", required = false) String encoding,
-                                               @RequestBody byte[] content) {
-        return service.sync(path, "base64".equalsIgnoreCase(encoding) ? fromBase64(content) : content, Instant.now());
+                                               HttpServletRequest request) throws IOException {
+        // Selbst lesen statt @RequestBody: so laesst sich melden, wie viel schon angekommen ist
+        try (SyncProgress.Run run = progress.start(access.currentAccountId())) {
+            byte[] content = read(request, run);
+            return service.sync(path, "base64".equalsIgnoreCase(encoding) ? fromBase64(content) : content, Instant.now(),
+                    run::imported);
+        }
+    }
+
+    @SelfScoped
+    @GetMapping("/sync/progress")
+    @Operation(summary = "Vom Plugin, mit seinem Schlüssel: Wie weit ist das laufende Senden?",
+            description = "Ohne laufendes Senden leer (204).")
+    public ResponseEntity<SyncProgress.State> syncProgress() {
+        return progress.of(access.currentAccountId()).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    private static byte[] read(HttpServletRequest request, SyncProgress.Run run) throws IOException {
+        long expected = request.getContentLengthLong();
+        InputStream in = request.getInputStream();
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        byte[] chunk = new byte[64 * 1024];
+        for (int n = in.read(chunk); n >= 0; n = in.read(chunk)) {
+            content.write(chunk, 0, n);
+            run.upload(content.size(), expected);
+        }
+        return content.toByteArray();
     }
 
     @LocalOnly
@@ -62,21 +90,6 @@ public class FhSyncController {
     @Operation(summary = "Aus der Oberfläche: die Projektdatei selbst lesen (gespeicherter Stand)")
     public FhSyncService.SyncResult fromFile(@RequestBody FileRequest request) {
         return service.syncFile(request.path());
-    }
-
-    /**
-     * Die Meldung zusaetzlich im Kopf, nur aus ASCII-Zeichen: So kommen Umlaute in Family Historian richtig an,
-     * gleichgueltig wie dort Antworttexte umgewandelt werden.
-     */
-    @ExceptionHandler({BusinessRuleException.class, ForbiddenException.class})
-    public ResponseEntity<ProblemDetail> refused(RuntimeException e) {
-        boolean forbidden = e instanceof ForbiddenException;
-        HttpStatus status = forbidden ? HttpStatus.FORBIDDEN : HttpStatus.UNPROCESSABLE_ENTITY;
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
-        problem.setTitle(forbidden ? "Nicht erlaubt" : "Regel verletzt");
-        return ResponseEntity.status(status)
-                .header("X-Vornfahren-Message", URLEncoder.encode(e.getMessage(), StandardCharsets.UTF_8).replace("+", "%20"))
-                .body(problem);
     }
 
     private static byte[] fromBase64(byte[] content) {

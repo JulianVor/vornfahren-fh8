@@ -109,6 +109,12 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Konflikt", "Der Vorgang verletzt die Datenintegrität (z. B. noch verknüpfte Daten).");
     }
 
+    /** Die Gegenseite hat die Verbindung getrennt, etwa beim Abbrechen im Plugin: keine Störung, niemand wartet auf Antwort. */
+    @ExceptionHandler(org.apache.catalina.connector.ClientAbortException.class)
+    void disconnected() {
+        log.info("Die Verbindung wurde während der Anfrage getrennt");
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception e) {
         log.error("Unerwarteter Fehler", e);

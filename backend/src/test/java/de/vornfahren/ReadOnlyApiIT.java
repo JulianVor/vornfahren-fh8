@@ -42,6 +42,7 @@ class ReadOnlyApiIT extends AbstractIT {
         assertThat(writes).containsExactlyInAnyOrder(
                 // Synchronisieren mit Family Historian
                 "POST /api/fh/sync",
+                "PUT /api/fh/files",
                 // Plugin verbinden und trennen
                 "POST /api/fh/connect",
                 "POST /api/fh/connect/key",
@@ -104,6 +105,10 @@ class ReadOnlyApiIT extends AbstractIT {
                 // Plugin-Verbindungen: nur die eigenen
                 "/api/fh/keys",
                 "/api/fh/connect/{code}",
+                // das laufende Senden des eigenen Kontos
+                "/api/fh/sync/progress",
+                // was das eigene Projekt verknüpft (Kontoprüfung im Dienst)
+                "/api/fh/files",
                 // gemeinsame Daten ohne Bezug zu einem Stammbaum
                 "/api/dates/parse",
                 "/api/event-types",

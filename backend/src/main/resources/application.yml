@@ -60,6 +60,12 @@ vornfahren:
     # Hochgeladene GEDCOM-Dateien (bis zur Bestaetigung) und Fotos/Dokumente
     import-dir: ${IMPORT_DIR:./data/imports}
     media-dir: ${MEDIA_DIR:./data/media}
+    # Bilder und Dokumente aus Family Historian
+    files:
+      # darunter nimmt der Server keine Dateien mehr an
+      min-free: ${MIN_FREE_SPACE:5GB}
+      per-account: ${FILES_PER_ACCOUNT:10GB}
+      per-file: ${MAX_FILE_SIZE:500MB}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:4210}
   sample-data:

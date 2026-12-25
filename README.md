@@ -36,7 +36,9 @@ Das Paket dafür liegt in `server/` (Docker, HTTPS über Caddy, tägliche Sicher
 
 * **In Family Historian:** `Tools → Plugins`, „Vornfahren FH synchronisieren“ ausführen. Einmalig dafür installieren: Die Datei
   `fh-plugin\Vornfahren FH synchronisieren.fh_lua` nach `C:\ProgramData\Calico Pie\Family Historian 8\Plugins` kopieren.
-  Das Plugin verlangt, ungespeicherte Änderungen zu speichern, und liest sonst nur.
+  Das Plugin verlangt, ungespeicherte Änderungen zu speichern, und liest sonst nur. Während des Sendens zeigt es in drei
+  Schritten, wie weit es ist. Danach bietet es an, die verknüpften Bilder und Dokumente zu senden, die auf dem Server
+  noch fehlen (abbrechbar; beim nächsten Mal geht es mit dem Rest weiter).
 
   **Beim ersten Mal verbinden:** Das Plugin fragt nach der Adresse, unter der Sie die Anwendung im Browser öffnen
   (`http://localhost:4210`), und öffnet dort den Browser. Anmelden, den Code vergleichen, „Erlauben“ klicken, dann in FH auf
@@ -314,7 +316,7 @@ Stammbaum geprüft; fremde Einträge sehen aus wie nicht vorhandene (404).
 | --- | --- |
 | Anmeldung | `GET /api/auth/status`, `POST /api/auth/setup\|register\|login\|logout\|password` |
 | Nutzer (erstes Konto) | `GET /api/users`, `DELETE /api/users/{accountId}` |
-| Synchronisieren | `POST /api/fh/sync` (nur mit Plugin-Schlüssel: `Authorization: Bearer …`), `POST /api/fh/sync-file`, `GET /api/fh/mirrors` |
+| Synchronisieren | `POST /api/fh/sync` und `GET /api/fh/sync/progress`, `GET`/`PUT /api/fh/files` für Bilder und Dokumente (nur mit Plugin-Schlüssel: `Authorization: Bearer …`), `POST /api/fh/sync-file`, `GET /api/fh/mirrors` |
 | Plugin verbinden | `POST /api/fh/connect[/key]` (ohne Anmeldung), `GET /api/fh/connect/{code}`, `POST …/approve`, `GET /api/fh/keys`, `DELETE /api/fh/keys/{id}` |
 | Personen | `GET /api/persons`, `GET /api/persons/{id}`, `GET /api/persons/{id}/relatives`, `GET /api/persons/{id}/events` |
 | Stammbaum | `GET /api/trees/{id}/ancestors\|descendants\|family?personId=`, `GET /api/trees/{id}/selection?persons=` |
@@ -351,7 +353,7 @@ source   Quellen, Zitate        media   Fotos, Dokumente        demo   Beispiels
 Datenbank (Flyway-Migrationen `V1`–`V14`, UUIDs als Schlüssel, Fremdschlüssel und Indizes, Trigram-Indizes für die Suche): `trees`, `persons`, `person_names`,
 `families`, `family_members` (Rolle PARTNER/CHILD, Beziehungsart BIRTH/ADOPTED/STEP/FOSTER/…), `events`, `places`, `place_names`, `place_affiliations`,
 `place_histories`, `place_external_identifiers`, `place_sources`, `place_types`, `sources`, `citations`, `media`, `media_links`, `gedcom_imports`, `import_warnings`,
-`gedcom_raw_records`, `gov_*` (Cache), `accounts`, `tree_owners`, `app_secrets`, `plugin_keys`. Eltern-Kind-Beziehungen hängen am Familienmitglied, nicht an der Person (kein `father_id`/`mother_id`).
+`gedcom_raw_records`, `fh_files`, `gov_*` (Cache), `accounts`, `tree_owners`, `app_secrets`, `plugin_keys`. Eltern-Kind-Beziehungen hängen am Familienmitglied, nicht an der Person (kein `father_id`/`mother_id`).
 
 Entwurfsentscheidungen:
 

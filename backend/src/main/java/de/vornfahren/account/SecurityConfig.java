@@ -20,6 +20,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.rememberme.TokenBasedRememberMeServices;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
@@ -56,19 +57,24 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http, TokenBasedRememberMeServices rememberMe, PluginKeyService keys) throws Exception {
         PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
-        // Das Plugin meldet sich nicht an: Verbinden ist offen, Daten senden geht nur mit seinem Schluessel
+        // Das Plugin meldet sich nicht an: Verbinden ist offen, Senden und Nachfragen gehen nur mit seinem Schluessel
         RequestMatcher pluginSync = paths.matcher(HttpMethod.POST, "/api/fh/sync");
+        RequestMatcher pluginProgress = paths.matcher(HttpMethod.GET, "/api/fh/sync/progress");
+        RequestMatcher fileList = paths.matcher(HttpMethod.GET, "/api/fh/files");
+        RequestMatcher fileUpload = paths.matcher(HttpMethod.PUT, "/api/fh/files");
+        RequestMatcher withKey = new OrRequestMatcher(pluginSync, pluginProgress, fileList, fileUpload);
         RequestMatcher connect = paths.matcher(HttpMethod.POST, "/api/fh/connect");
         RequestMatcher collectKey = paths.matcher(HttpMethod.POST, "/api/fh/connect/key");
         // Ohne CSRF-Kennung nur, was ohne Sitzung auskommt
-        RequestMatcher signedSync = request -> pluginSync.matches(request) && PluginKeyFilter.bearer(request) != null;
+        RequestMatcher signedSync = request -> (pluginSync.matches(request) || fileUpload.matches(request))
+                && PluginKeyFilter.bearer(request) != null;
         return http
-                .addFilterBefore(new PluginKeyFilter(pluginSync, keys), AuthorizationFilter.class)
+                .addFilterBefore(new PluginKeyFilter(withKey, keys), AuthorizationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/register", "/error")
                         .permitAll()
                         .requestMatchers(connect, collectKey).permitAll()
-                        .requestMatchers(pluginSync).access((auth, context) -> new AuthorizationDecision(
+                        .requestMatchers(withKey).access((auth, context) -> new AuthorizationDecision(
                                 context.getRequest().getAttribute(PluginKeyFilter.AUTHENTICATED) != null))
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa().ignoringRequestMatchers(signedSync, connect, collectKey))

@@ -2,10 +2,12 @@
 @Title: Vornfahren FH synchronisieren
 @Type: Standard
 @Author: Vornfahren FH
-@Version: 2.0
-@LastUpdated: 24 Dec 2026
+@Version: 3.0
+@LastUpdated: 25 Dec 2026
 @Description: Speichert das Projekt (nach Rückfrage) und schickt diesen Stand an „Vornfahren FH“.
 Beim ersten Mal fragt das Plugin nach der Adresse und öffnet den Browser, wo Sie die Verbindung erlauben.
+Während des Sendens zeigt ein Fenster, wie weit es ist.
+Danach bietet das Plugin an, die verknüpften Bilder und Dokumente zu senden, die dort noch fehlen.
 Das Plugin liest nur; an Ihren Daten wird nichts geändert.
 ]]
 
@@ -17,6 +19,7 @@ local DEFAULT_ADDRESS = "http://localhost:4210"
 
 local fhfu = require("fhFileUtils")
 require("luacom")
+local socket = require("socket")
 
 local function message(text, icon, buttons)
   return fhMessageBox(TITLE .. "\n\n" .. text, buttons or "MB_OK", icon or "MB_ICONINFORMATION")
@@ -38,9 +41,11 @@ do
   for i = 0, 63 do BASE64[i] = alphabet:sub(i + 1, i + 1) end
 end
 
-local function base64(data)
+-- report erhält zwischendurch, wie viele Prozent geschafft sind
+local function base64(data, report)
   local out = {}
   for i = 1, #data, 3 do
+    if i % 30000 == 1 then report((i - 1) * 100 // #data) end
     local a, b, c = data:byte(i, i + 2)
     local n = (a << 16) | ((b or 0) << 8) | (c or 0)
     out[#out + 1] = BASE64[n >> 18] .. BASE64[(n >> 12) & 63]
@@ -118,14 +123,28 @@ end
 
 -- Verbindung ------------------------------------------------------------------------------------------
 
--- Antwort {status, text, message} oder nil und der Grund, wenn niemand antwortet
-local function request(method, url, headers, body)
+-- Antwort {status, text, message} oder nil und der Grund, wenn niemand antwortet.
+-- Mit waiting läuft die Anfrage nebenher, und waiting wird fortlaufend aufgerufen; liefert es true, wird abgebrochen
+-- und die Antwort ist {cancelled = true}.
+local function request(method, url, headers, body, waiting, timeout)
   local ok, result = pcall(function()
     local http = luacom.CreateObject("WinHttp.WinHttpRequest.5.1")
-    http:Open(method, url, false)
-    http:SetTimeouts(15000, 15000, 600000, 600000) -- das Einlesen dauert bei großen Projekten etwa eine Minute
+    -- 1 statt true: mit true wartet Send in Family Historian trotzdem bis zur Antwort
+    http:Open(method, url, waiting and 1 or false)
+    timeout = timeout or 600000 -- das Einlesen dauert bei großen Projekten etwa eine Minute
+    http:SetTimeouts(15000, 15000, timeout, timeout)
     for name, value in pairs(headers or {}) do http:SetRequestHeader(name, value) end
     if body then http:Send(body) else http:Send() end
+    if waiting then
+      -- kurz warten statt eine Sekunde am Stück, damit das Fenster auf „Abbrechen“ reagiert
+      while not http:WaitForResponse(0) do
+        if waiting() then
+          http:Abort()
+          return {cancelled = true, status = 0}
+        end
+        socket.sleep(0.1)
+      end
+    end
     local answer = {status = http.Status, text = http.ResponseText or ""}
     pcall(function() answer.message = decode(http:GetResponseHeader("X-Vornfahren-Message")) end)
     return answer
@@ -185,7 +204,334 @@ local function connect(settings)
   end
 end
 
+-- Fortschritt -----------------------------------------------------------------------------------------
+
+local STEPS = {
+  PREPARE = "Schritt 1 von 3: Das Projekt wird vorbereitet",
+  UPLOAD = "Schritt 2 von 3: Die Daten werden übertragen",
+  IMPORT = "Schritt 3 von 3: „Vornfahren FH“ liest die Daten ein",
+}
+
+local function progressWindow(cancellable)
+  require("iuplua")
+  iup.SetGlobal("UTF8MODE", "YES")
+  local label = iup.label{title = " ", expand = "HORIZONTAL"}
+  local detail = cancellable and iup.label{title = " \n ", expand = "HORIZONTAL"}
+  local bar = iup.progressbar{min = 0, max = 100, value = 0, expand = "HORIZONTAL"}
+  local window = {cancelled = false}
+  local content = iup.vbox{label, bar; margin = "12x12", gap = "8"}
+  if cancellable then
+    iup.Insert(content, bar, detail)
+    local cancel = iup.button{title = "Abbrechen", padding = "12x3"}
+    cancel.action = function() window.cancelled = true end
+    iup.Append(content, iup.hbox{iup.fill{}, cancel})
+  end
+  local dialog = iup.dialog{
+    content;
+    title = TITLE, rastersize = "440x", resize = "NO", menubox = "NO", maxbox = "NO", minbox = "NO",
+  }
+  pcall(function() dialog.nativeparent = fhGetContextInfo("CI_PARENT_HWND") end)
+  dialog:showxy(iup.CENTER, iup.CENTER)
+  iup.Flush()
+  window.show = function(text, percent, more)
+    label.title = percent and (text .. " (" .. percent .. " %)") or text
+    if percent then bar.value = percent end
+    if detail and more then detail.title = more end
+    iup.Flush()
+  end
+  window.pump = function() iup.Flush() end
+  window.close = function() dialog:destroy() end
+  return window
+end
+
+-- ohne Fenster geht das Senden trotzdem
+local function openProgress(cancellable)
+  local ok, window = pcall(progressWindow, cancellable)
+  return ok and window or {cancelled = false, show = function() end, pump = function() end, close = function() end}
+end
+
 -- Senden ----------------------------------------------------------------------------------------------
+
+-- Schickt den Stand und fragt nebenher, wie weit „Vornfahren FH“ damit ist
+local function send(settings, path, body, window)
+  local authorization = "Bearer " .. settings.key
+  local started, reported = os.time(), false
+  local asked = socket.gettime()
+  local function waiting()
+    window.pump()
+    if socket.gettime() - asked < 1 then return end
+    asked = socket.gettime()
+    local answer = request("GET", settings.address .. "/api/fh/sync/progress",
+      {["Authorization"] = authorization}, nil, nil, 5000)
+    local step, percent
+    if answer and answer.status == 200 then
+      step = answer.text:match('"step"%s*:%s*"(%u+)"')
+      percent = tonumber(answer.text:match('"percent"%s*:%s*(%-?%d+)'))
+    end
+    if STEPS[step] then
+      reported = true
+      window.show(STEPS[step], percent and percent >= 0 and percent or nil)
+    elseif not reported then
+      -- ein älterer Server meldet keinen Fortschritt
+      window.show("Die Daten werden übertragen und eingelesen, seit " .. (os.time() - started) .. " Sekunden")
+    end
+  end
+  window.show(STEPS.UPLOAD, 0)
+  return request("POST", settings.address .. "/api/fh/sync?path=" .. encode(path), {
+    ["Authorization"] = authorization,
+    ["Content-Type"] = "text/plain",
+    ["Content-Transfer-Encoding"] = "base64",
+  }, body, waiting)
+end
+
+-- Bilder und Dokumente -----------------------------------------------------------------------------------
+
+local function thousands(n)
+  local text = tostring(n)
+  repeat local changed; text, changed = text:gsub("^(%d+)(%d%d%d)", "%1.%2") until changed == 0
+  return text
+end
+
+-- „1 Datei hat …“ oder „3 Dateien haben …“
+local function count(n, one, many)
+  return thousands(n) .. " " .. (n == 1 and one or many)
+end
+
+local function size(bytes)
+  if bytes >= 1024 ^ 3 then return (string.format("%.1f GB", bytes / 1024 ^ 3):gsub("%.", ",")) end
+  if bytes >= 1024 ^ 2 then return math.floor(bytes / 1024 ^ 2 + 0.5) .. " MB" end
+  return math.ceil(bytes / 1024) .. " KB"
+end
+
+local function duration(seconds)
+  if seconds < 90 then return "noch etwa " .. math.max(1, math.floor(seconds / 10 + 0.5)) * 10 .. " Sekunden" end
+  if seconds < 5400 then return "noch etwa " .. math.floor(seconds / 60 + 0.5) .. " Minuten" end
+  return (string.format("noch etwa %.1f Stunden", seconds / 3600):gsub("%.", ","))
+end
+
+-- FH speichert Projekte als UTF-8 oder UTF-16
+local function fromUtf16(content, order)
+  local out, high = {}, nil
+  for i = 3, #content - 1, 2 do
+    local unit = string.unpack(order, content, i)
+    if unit >= 0xD800 and unit < 0xDC00 then
+      high = unit
+    elseif unit >= 0xDC00 and unit < 0xE000 then
+      out[#out + 1] = high and utf8.char(0x10000 + (high - 0xD800) * 1024 + unit - 0xDC00) or ""
+      high = nil
+    else
+      out[#out + 1] = utf8.char(unit)
+    end
+  end
+  return table.concat(out)
+end
+
+-- Die Pfade, die in der gesendeten Projektdatei stehen. Nur diese Dateien verlassen den Rechner, was auch immer
+-- der Server nennt.
+local function linkedPaths(content)
+  local linked = {}
+  local order = content:sub(1, 2) == "\255\254" and "<I2" or content:sub(1, 2) == "\254\255" and ">I2"
+  if order then content = fromUtf16(content, order) end
+  local text = content:gsub("\r", ""):gsub("\n%d+ CONC ", "")
+  for value in text:gmatch("\n%d+ FILE ([^\n]+)") do
+    local path = value:match("^%s*(.-)%s*$"):gsub("@@", "@")
+    linked[path] = true
+  end
+  return linked
+end
+
+-- Ein Pfad aus der Projektdatei steht für sich oder gilt ab dem Datenordner des Projekts
+local function localFile(ref, project)
+  local data = project:match("^(.*)[\\/]") or ""
+  local candidates = {ref}
+  if not (ref:match("^%a:[\\/]") or ref:match("^[\\/][\\/]")) then
+    local relative = ref:gsub("/", "\\")
+    candidates = {data .. "\\" .. relative, (data:match("^(.*)[\\/]") or data) .. "\\" .. relative}
+  end
+  for _, path in ipairs(candidates) do
+    local ok, found = pcall(fhfu.getFileFolderDetails, path, true)
+    if ok and found then return {path = path, size = math.floor(found.size), modified = math.floor(found.modifiedepoch)} end
+  end
+end
+
+-- Was fehlt dem Server? nil, wenn er keine Dateien annimmt (älterer Server) oder nicht antwortet
+local function pending(settings, project, content, window)
+  local answer = request("GET", settings.address .. "/api/fh/files?project=" .. encode(project),
+    {["Authorization"] = "Bearer " .. settings.key}, nil, nil, 60000)
+  if not answer or answer.status ~= 200 then return nil end
+  local free, largest = answer.text:match("^(%d+)\t(%d+)")
+  if not free then return nil end
+  local plan = {send = {}, bytes = 0, linked = 0, missing = {}, refused = 0, tooLarge = 0, noRoom = 0}
+  local room = tonumber(free)
+  local linked = linkedPaths(content)
+  local lines = {}
+  for stored, modified, encoded in answer.text:gmatch("\n(%-?%d+)\t(%d+)\t([^\n]+)") do
+    lines[#lines + 1] = {stored = tonumber(stored), modified = tonumber(modified), ref = decode(encoded)}
+  end
+  for i, line in ipairs(lines) do
+    if i % 50 == 1 then window.show("Die Bilder und Dokumente werden gesucht", (i - 1) * 100 // #lines) end
+    if linked[line.ref] then
+      plan.linked = plan.linked + 1
+      local file = localFile(line.ref, project)
+      if not file then
+        plan.missing[#plan.missing + 1] = line.ref
+      elseif line.stored == -2 then
+        plan.refused = plan.refused + 1
+      elseif line.stored ~= file.size or line.modified ~= file.modified then
+        if file.size > tonumber(largest) then
+          plan.tooLarge = plan.tooLarge + 1
+        elseif file.size > room then
+          plan.noRoom = plan.noRoom + 1
+        else
+          room = room - file.size
+          file.ref = line.ref
+          plan.send[#plan.send + 1] = file
+          plan.bytes = plan.bytes + file.size
+        end
+      end
+    end
+  end
+  return plan
+end
+
+-- Was nicht geht, in Sätzen; leer, wenn alles geht
+local function obstacles(plan)
+  local out = {}
+  if #plan.missing > 0 then
+    out[#out + 1] = count(#plan.missing, "verknüpfte Datei wurde", "verknüpfte Dateien wurden")
+      .. " auf diesem Rechner nicht gefunden, z. B.:\n  "
+      .. table.concat(plan.missing, "\n  ", 1, math.min(3, #plan.missing))
+  end
+  if plan.refused > 0 then
+    out[#out + 1] = count(plan.refused, "Datei hat", "Dateien haben") .. " einen Dateityp, der nicht angenommen wird."
+  end
+  if plan.tooLarge > 0 then out[#out + 1] = count(plan.tooLarge, "Datei ist", "Dateien sind") .. " für den Server zu groß." end
+  if plan.noRoom > 0 then
+    out[#out + 1] = count(plan.noRoom, "Datei passt", "Dateien passen") .. " nicht mehr auf den Server."
+  end
+  return table.concat(out, "\n")
+end
+
+local function stream(path)
+  local data = luacom.CreateObject("ADODB.Stream")
+  data.Type = 1 -- unverändert, ohne Umwandlung in Text
+  data:Open()
+  data:LoadFromFile(path)
+  return data
+end
+
+-- Datei für Datei; gibt zurück, was geschafft wurde und warum es endete
+local function upload(settings, project, plan, window)
+  local authorization = "Bearer " .. settings.key
+  local result = {sent = 0, bytes = 0, failed = 0}
+  local started, asked, trouble = socket.gettime(), 0, 0
+  for i, file in ipairs(plan.send) do
+    local title = "Datei " .. thousands(i) .. " von " .. thousands(#plan.send)
+    local name = file.path:match("[^\\/]*$")
+    if #name > 60 then name = "…" .. name:sub(utf8.offset(name, -55)) end
+    local part = 0
+    local function show()
+      local done = result.bytes + part
+      local percent = math.min(100, math.floor(done * 100 / math.max(1, plan.bytes)))
+      local elapsed = socket.gettime() - started
+      local rest = elapsed > 5 and done > 0 and (", " .. duration((plan.bytes - done) * elapsed / done)) or ""
+      window.show(title, percent, name .. "\n" .. size(done) .. " von " .. size(plan.bytes) .. rest)
+    end
+    local function waiting()
+      -- bei großen Dateien sagt der Server, wie viel davon schon angekommen ist
+      if file.size > 2 * 1024 * 1024 and socket.gettime() - asked >= 1 then
+        asked = socket.gettime()
+        local answer = request("GET", settings.address .. "/api/fh/sync/progress", {["Authorization"] = authorization},
+          nil, nil, 5000)
+        local percent = answer and answer.status == 200 and answer.text:find('"UPLOAD"', 1, true)
+          and tonumber(answer.text:match('"percent"%s*:%s*(%d+)'))
+        if percent then part = file.size * percent // 100 end
+      end
+      show()
+      return window.cancelled
+    end
+    show()
+    local answer
+    for _ = 1, 2 do
+      if window.cancelled then break end
+      local ok, data = pcall(stream, file.path)
+      if not ok then
+        answer = {status = 422, message = "Die Datei konnte nicht gelesen werden."}
+        break
+      end
+      answer = request("PUT", settings.address .. "/api/fh/files?project=" .. encode(project) .. "&file=" .. encode(file.ref)
+        .. "&modified=" .. file.modified, {["Authorization"] = authorization}, data, waiting)
+      pcall(function() data:Close() end)
+      if answer then break end
+      part = 0
+    end
+    if window.cancelled then
+      result.stopped = "Abgebrochen."
+      return result
+    elseif not answer then
+      result.stopped = "Die Verbindung wurde unterbrochen."
+      return result
+    elseif answer.status == 204 then
+      result.sent, result.bytes, trouble = result.sent + 1, result.bytes + file.size, 0
+    elseif answer.status == 401 then
+      result.stopped = "Die Verbindung wurde getrennt."
+      return result
+    else
+      result.failed, result.bytes = result.failed + 1, result.bytes + file.size
+      result.reason = result.reason or (name .. ": " .. (answer.message or ("Fehler " .. answer.status)))
+      -- mehrere Serverfehler hintereinander: es hat keinen Sinn weiterzumachen
+      trouble = answer.status >= 500 and trouble + 1 or 0
+      if trouble >= 3 then
+        result.stopped = "Der Server meldet Fehler."
+        return result
+      end
+    end
+  end
+  return result
+end
+
+-- Nach dem Abgleich der Daten: fragen, ob die fehlenden Dateien gesendet werden sollen. summary = Ergebnis des Abgleichs
+local function syncFiles(settings, project, content, summary)
+  local window = openProgress()
+  local ok, plan = pcall(pending, settings, project, content, window)
+  window.close()
+  if not ok then
+    message(summary .. "\n\nDie Bilder und Dokumente konnten nicht geprüft werden:\n" .. tostring(plan), "MB_ICONEXCLAMATION")
+    return
+  end
+  if not plan or plan.linked == 0 then
+    message(summary)
+    return
+  end
+  local notes = obstacles(plan)
+  if notes ~= "" then notes = "\n\n" .. notes end
+  if #plan.send == 0 then
+    message(summary .. (notes == "" and "\n\nAlle Bilder und Dokumente sind schon auf dem Server." or notes))
+    return
+  end
+  local what = #plan.send == 1 and "1 Datei (" .. size(plan.bytes) .. ") fehlt"
+    or thousands(#plan.send) .. " Bilder und Dokumente (" .. size(plan.bytes) .. ") fehlen"
+  local question = summary .. "\n\n" .. what .. " noch auf dem Server." .. notes .. "\n\nJetzt senden? Sie können jederzeit abbrechen; beim nächsten Mal "
+    .. "geht es mit dem Rest weiter."
+  if message(question, "MB_ICONQUESTION", "MB_YESNO") ~= "Yes" then return end
+
+  window = openProgress(true)
+  local done, result = pcall(upload, settings, project, plan, window)
+  window.close()
+  if not done then
+    message("Das Senden der Dateien ist fehlgeschlagen:\n" .. tostring(result), "MB_ICONSTOP")
+    return
+  end
+  local text = "Gesendet: " .. thousands(result.sent) .. " von " .. count(#plan.send, "Datei", "Dateien") .. "."
+  if result.stopped then
+    text = result.stopped .. "\n" .. text .. "\nFühren Sie das Plugin erneut aus, um den Rest zu senden."
+  end
+  if result.failed > 0 then
+    text = text .. "\n\n" .. count(result.failed, "Datei wurde", "Dateien wurden") .. " abgelehnt"
+      .. (result.failed == 1 and "" or ", die erste davon") .. ":\n" .. result.reason
+  end
+  message(text, (result.stopped or result.failed > 0) and "MB_ICONEXCLAMATION" or nil)
+end
 
 local function main()
   local path = fhGetContextInfo("CI_GEDCOM_FILE")
@@ -198,7 +544,7 @@ local function main()
     message("Die Projektdatei konnte nicht gelesen werden:\n" .. tostring(problem), "MB_ICONSTOP")
     return
   end
-  local body = base64(content)
+  local body -- entsteht erst, wenn das Ladefenster steht
 
   local settings = loadSettings()
   for _ = 1, 5 do
@@ -213,11 +559,10 @@ local function main()
     if state == "stop" then return end
 
     if state == "ok" then
-      local answer = request("POST", settings.address .. "/api/fh/sync?path=" .. encode(path), {
-        ["Authorization"] = "Bearer " .. settings.key,
-        ["Content-Type"] = "text/plain",
-        ["Content-Transfer-Encoding"] = "base64",
-      }, body)
+      local window = openProgress()
+      body = body or base64(content, function(percent) window.show(STEPS.PREPARE, percent) end)
+      local answer = send(settings, path, body, window)
+      window.close()
       -- ein Serverfehler ohne Meldung der Anwendung kommt von davor: dort antwortet niemand
       if not answer or (answer.status >= 500 and not answer.text:find('"status"', 1, true)) then
         if not unreachable(settings.address) then return end
@@ -231,12 +576,11 @@ local function main()
       elseif answer.status ~= 200 then
         message("Die Synchronisierung wurde abgelehnt:\n" .. (answer.message or ("Fehler " .. answer.status)), "MB_ICONSTOP")
         return
-      elseif answer.text:find('"changed":false', 1, true) then
-        message("Keine Änderungen seit der letzten Synchronisierung.")
-        return
       else
-        message("Übertragen: " .. (answer.text:match('"persons":(%d+)') or "?") .. " Personen, "
-          .. (answer.text:match('"families":(%d+)') or "?") .. " Familien.")
+        local summary = answer.text:find('"changed":false', 1, true) and "Keine Änderungen seit der letzten Synchronisierung."
+          or ("Übertragen: " .. (answer.text:match('"persons":(%d+)') or "?") .. " Personen, "
+            .. (answer.text:match('"families":(%d+)') or "?") .. " Familien.")
+        syncFiles(settings, path, content, summary)
         return
       end
     end

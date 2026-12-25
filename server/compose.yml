@@ -40,6 +40,9 @@ services:
       LOCAL_ACCESS: "false"
       SETUP_CODE: ${SETUP_CODE:-}
       RECOVERY: ${RECOVERY:-false}
+      # Bilder und Dokumente: so viel Platz bleibt frei, so viel darf jedes Konto belegen
+      MIN_FREE_SPACE: ${MIN_FREE_SPACE:-5GB}
+      FILES_PER_ACCOUNT: ${FILES_PER_ACCOUNT:-10GB}
       # Caddy davor meldet, dass die Verbindung verschluesselt ist und von wem sie kommt
       SERVER_FORWARD_HEADERS_STRATEGY: native
       SPRINGDOC_API_DOCS_ENABLED: "false"

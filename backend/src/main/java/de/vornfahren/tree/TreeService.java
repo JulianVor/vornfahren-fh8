@@ -38,11 +38,14 @@ public class TreeService {
     private final GedcomImportRepository imports;
     private final Path mediaRoot;
     private final Access access;
+    private final org.springframework.context.ApplicationEventPublisher published;
 
     public TreeService(TreeRepository trees, PersonRepository persons, FamilyRepository families, EventRepository events,
                        SourceRepository sources, PlaceRepository places, MediaRepository media, GedcomImportRepository imports,
-                       Access access, @Value("${vornfahren.storage.media-dir}") String mediaDir) {
+                       Access access, org.springframework.context.ApplicationEventPublisher published,
+                       @Value("${vornfahren.storage.media-dir}") String mediaDir) {
         this.access = access;
+        this.published = published;
         this.trees = trees;
         this.persons = persons;
         this.families = families;
@@ -112,6 +115,7 @@ public class TreeService {
         trees.delete(t);
         trees.flush();
         deleteRecursively(mediaRoot.resolve(id.toString()));
+        published.publishEvent(new TreeDeleted(id));
     }
 
     private static void deleteRecursively(Path dir) {
