@@ -10,7 +10,7 @@ import { ApiService } from '../../core/api.service';
 import { errorMessage } from '../../core/error.interceptor';
 import { StateService } from '../../core/state.service';
 
-/** Anmelden; beim ersten Start das erste Konto anlegen. */
+/** Anmelden und selbst registrieren; beim ersten Start das erste Konto anlegen. */
 @Component({
   selector: 'app-sign-in',
   imports: [FormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule],
@@ -21,31 +21,41 @@ import { StateService } from '../../core/state.service';
         <mat-card-header><mat-card-title>{{ title() }}</mat-card-title></mat-card-header>
         <mat-card-content>
           @if (first()) {
-            <p class="muted">Legen Sie Ihr Konto an. Ihm gehören die vorhandenen Stammbäume. Familienmitglieder laden Sie danach unter „Einstellungen“ ein.</p>
+            <p class="muted">Legen Sie Ihr Konto an. Ihm gehören die vorhandenen Stammbäume. Weitere Nutzer registrieren sich danach selbst
+              mit dem Einrichtungscode.</p>
+          } @else if (register()) {
+            <p class="muted">Sie bekommen ein eigenes Konto für Ihre Daten aus Family Historian. Andere Nutzer sehen Ihre Stammbäume nicht.
+              Wer diesen Server betreibt, hat technisch Zugriff auf die gespeicherten Daten.</p>
           } @else if (reset()) {
             <p class="muted">Die Anwendung wurde mit <code>RECOVERY=true</code> gestartet: Vergeben Sie ein neues Passwort für Ihre E-Mail-Adresse.</p>
           }
           <form (ngSubmit)="submit()">
-            @if (first()) {
+            @if (create()) {
               <mat-form-field><mat-label>Ihr Name</mat-label><input matInput [(ngModel)]="name" name="name" autocomplete="name" required></mat-form-field>
             }
             <mat-form-field><mat-label>E-Mail-Adresse</mat-label>
               <input matInput type="email" [(ngModel)]="email" name="email" autocomplete="username" required></mat-form-field>
             <mat-form-field><mat-label>{{ reset() ? 'Neues Passwort' : 'Passwort' }}</mat-label>
-              <input matInput type="password" [(ngModel)]="password" name="password" [autocomplete]="setup() ? 'new-password' : 'current-password'" required>
-              @if (setup()) { <mat-hint>Mindestens 10 Zeichen</mat-hint> }
+              <input matInput type="password" [(ngModel)]="password" name="password" [autocomplete]="newPassword() ? 'new-password' : 'current-password'" required>
+              @if (newPassword()) { <mat-hint>Mindestens 10 Zeichen</mat-hint> }
             </mat-form-field>
-            @if (setup() && !state.auth()?.local) {
-              <mat-form-field><mat-label>Einrichtungscode</mat-label><input matInput [(ngModel)]="code" name="code" autocomplete="off"></mat-form-field>
+            @if (newPassword() && !state.auth()?.local) {
+              <mat-form-field><mat-label>Einrichtungscode</mat-label><input matInput [(ngModel)]="code" name="code" autocomplete="off">
+                @if (register()) { <mat-hint>Von der Person, die den Server betreibt</mat-hint> }
+              </mat-form-field>
             }
             @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-            <button mat-flat-button type="submit" [disabled]="busy() || !email.trim() || !password || (first() && !name.trim())">
-              {{ first() ? 'Konto anlegen' : reset() ? 'Passwort setzen' : 'Anmelden' }}</button>
+            <button mat-flat-button type="submit" [disabled]="busy() || !email.trim() || !password || (create() && !name.trim())">
+              {{ first() ? 'Konto anlegen' : register() ? 'Registrieren' : reset() ? 'Passwort setzen' : 'Anmelden' }}</button>
           </form>
-          @if (state.auth()?.recovery && !state.auth()?.setupRequired) {
-            <button mat-button (click)="reset.set(!reset()); error.set('')">{{ reset() ? 'Zurück zum Anmelden' : 'Passwort neu setzen' }}</button>
+          @if (!first()) {
+            @if (mode() === 'login') {
+              <button mat-button type="button" (click)="show('register')">Neues Konto anlegen</button>
+              @if (state.auth()?.recovery) { <button mat-button type="button" (click)="show('reset')">Passwort neu setzen</button> }
+            } @else {
+              <button mat-button type="button" (click)="show('login')">Zurück zum Anmelden</button>
+            }
           }
-          @if (!setup()) { <p class="muted small">Noch kein Konto? Öffnen Sie den Einladungslink, den Sie bekommen haben.</p> }
         </mat-card-content>
       </mat-card>
     </div>
@@ -68,19 +78,30 @@ export class SignInComponent {
   protected code = '';
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly reset = signal(false);
+  protected readonly mode = signal<'login' | 'register' | 'reset'>('login');
   protected readonly first = computed(() => !!this.state.auth()?.setupRequired);
-  protected readonly setup = computed(() => this.first() || this.reset());
-  protected readonly title = computed(() => this.first() ? 'Einrichten' : this.reset() ? 'Neues Passwort' : 'Anmelden');
+  protected readonly register = computed(() => !this.first() && this.mode() === 'register');
+  protected readonly reset = computed(() => !this.first() && this.mode() === 'reset');
+  /** Ein Konto entsteht: mit Name */
+  protected readonly create = computed(() => this.first() || this.register());
+  protected readonly newPassword = computed(() => this.create() || this.reset());
+  protected readonly title = computed(() => this.first() ? 'Einrichten' : this.register() ? 'Registrieren' : this.reset() ? 'Neues Passwort' : 'Anmelden');
+
+  protected show(mode: 'login' | 'register' | 'reset'): void {
+    this.mode.set(mode);
+    this.password = '';
+    this.error.set('');
+  }
 
   protected async submit(): Promise<void> {
     if (this.busy() || !this.email.trim() || !this.password) { return; }
     this.busy.set(true);
     this.error.set('');
     try {
-      await firstValueFrom(this.setup()
-        ? this.api.setup({ email: this.email.trim(), name: this.name.trim(), password: this.password, code: this.code.trim() || undefined })
-        : this.api.login(this.email.trim(), this.password));
+      const account = { email: this.email.trim(), name: this.name.trim(), password: this.password, code: this.code.trim() || undefined };
+      await firstValueFrom(this.register() ? this.api.register(account)
+        : this.newPassword() ? this.api.setup(account)
+        : this.api.login(account.email, account.password));
       this.password = '';
       await this.state.loadAuth();
     } catch (e) {

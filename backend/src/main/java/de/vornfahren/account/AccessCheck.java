@@ -24,8 +24,7 @@ import org.springframework.web.method.HandlerMethod;
 
 /**
  * Prueft unmittelbar vor jedem Aufruf eines Endpunkts die fertig eingelesenen Werte: Jede darin vorkommende Kennung muss
- * zu einem Stammbaum gehoeren, zu dem das Konto Zugang hat. Ohne weitere Angabe darf ein Mitglied lesen und nur der
- * Besitzer aendern. Ein neuer Endpunkt ist damit geschuetzt, ohne selbst etwas tun zu muessen.
+ * zu einem Stammbaum des Kontos gehoeren. Ein neuer Endpunkt ist damit geschuetzt, ohne selbst etwas tun zu muessen.
  */
 @Component
 public class AccessCheck {
@@ -50,6 +49,12 @@ public class AccessCheck {
         if (has(method, LocalOnly.class) && !local.isLocal(request)) {
             throw new ForbiddenException("Das geht nur auf dem Rechner, auf dem Vornfahren läuft.");
         }
+        if (has(method, AdminOnly.class)) {
+            if (!access.isAdmin(access.currentAccountId())) {
+                throw new ForbiddenException("Das darf nur, wer diesen Server verwaltet.");
+            }
+            return;
+        }
         if (has(method, SelfScoped.class)) {
             return;
         }
@@ -72,19 +77,12 @@ public class AccessCheck {
             throw new UnauthorizedException("Bitte anmelden.");
         }
         Map<UUID, UUID> trees = access.treesOf(ids);
-        Map<UUID, Role> roles = access.memberships(account);
-        boolean ownerNeeded = has(method, OwnerOnly.class) || (write && !has(method, MemberAllowed.class));
-        boolean owner = true;
+        Set<UUID> own = access.trees(account);
         for (UUID id : ids) {
             UUID tree = trees.containsKey(id) ? trees.get(id) : treeOfJob(id).orElse(null);
-            Role role = tree == null ? null : roles.get(tree);
-            if (role == null) {
+            if (tree == null || !own.contains(tree)) {
                 throw Access.unknown(id);
             }
-            owner &= role == Role.OWNER;
-        }
-        if (ownerNeeded && !owner) {
-            throw new ForbiddenException("Das darf nur, wem der Stammbaum gehört.");
         }
     }
 

@@ -9,7 +9,7 @@ import { errorMessage } from '../../core/error.interceptor';
 import { ConnectRequest } from '../../core/models';
 import { StateService } from '../../core/state.service';
 
-/** Die Seite, die das Family-Historian-Plugin im Browser öffnet: Der Besitzer erlaubt nach Vergleich des Codes. */
+/** Die Seite, die das Family-Historian-Plugin im Browser öffnet: Der angemeldete Nutzer erlaubt nach Vergleich des Codes. */
 @Component({
   selector: 'app-connect',
   imports: [MatButtonModule, MatCardModule, MatIconModule],
@@ -20,10 +20,7 @@ import { StateService } from '../../core/state.service';
         <mat-card-header><mat-card-title>Family Historian verbinden</mat-card-title></mat-card-header>
         <mat-card-content>
           @if (request(); as r) {
-            @if (!r.allowed) {
-              <p>Family Historian verbinden kann nur, wem ein Stammbaum gehört.</p>
-              <a mat-button href="/">Zur Übersicht</a>
-            } @else if (r.approved) {
+            @if (r.approved) {
               <p role="status"><mat-icon class="done">check_circle</mat-icon> <b>Erlaubt.</b> Kehren Sie zu Family Historian zurück und klicken Sie dort auf „OK“.</p>
               <p class="muted small">Die Verbindung können Sie unter „Einstellungen“ wieder trennen.</p>
               <a mat-button href="/">Zur Übersicht</a>

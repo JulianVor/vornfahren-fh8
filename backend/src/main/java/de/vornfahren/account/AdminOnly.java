@@ -5,8 +5,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Auch das Lesen ist dem Besitzer vorbehalten. */
+/** Nur für das Konto aus der Ersteinrichtung, das den Server verwaltet. */
+@Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
-@Target({ElementType.METHOD, ElementType.TYPE})
-public @interface OwnerOnly {
+public @interface AdminOnly {
 }

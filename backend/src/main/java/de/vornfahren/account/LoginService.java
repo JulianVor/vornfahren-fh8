@@ -1,5 +1,6 @@
 package de.vornfahren.account;
 
+import de.vornfahren.common.web.ForbiddenException;
 import de.vornfahren.common.web.TooManyAttemptsException;
 import de.vornfahren.common.web.UnauthorizedException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +19,7 @@ import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Service;
 
-/** Passwort prüfen, Sitzung beginnen, Raten bremsen. */
+/** Passwort und Einrichtungscode prüfen, Sitzung beginnen, Raten bremsen. */
 @Service
 public class LoginService {
 
@@ -42,20 +43,9 @@ public class LoginService {
 
     /** Passwortprüfung mit Bremse, ohne anzumelden. */
     public AccountPrincipal verify(String email, String password, HttpServletRequest request) {
-        String key = email.strip().toLowerCase() + "|" + request.getRemoteAddr();
-        if (failures.size() > 10_000) {
-            // Jemand probiert massenhaft Adressen durch; der Speicher darf davon nicht volllaufen
-            failures.clear();
-        }
-        Deque<Instant> recent = failures.computeIfAbsent(key, k -> new ArrayDeque<>());
+        Deque<Instant> recent = attempts(email.strip().toLowerCase() + "|" + request.getRemoteAddr());
         synchronized (recent) {
-            Instant limit = Instant.now().minus(WINDOW);
-            while (!recent.isEmpty() && recent.peekFirst().isBefore(limit)) {
-                recent.removeFirst();
-            }
-            if (recent.size() >= MAX_FAILURES) {
-                throw new TooManyAttemptsException("Zu viele Fehlversuche. Bitte in einer Viertelstunde erneut versuchen.");
-            }
+            requireNotBlocked(recent);
             AccountPrincipal account = accounts.findByEmail(email).orElse(null);
             boolean matches = encoder.matches(password, account == null ? dummyHash : account.passwordHash());
             if (account == null || !matches) {
@@ -64,6 +54,39 @@ public class LoginService {
             }
             recent.clear();
             return account;
+        }
+    }
+
+    /** Zum Einrichten und Registrieren von einem anderen Rechner aus; am Rechner selbst braucht es keinen Code. */
+    public void verifyCode(String code, boolean local, HttpServletRequest request) {
+        if (local) {
+            return;
+        }
+        Deque<Instant> recent = attempts("code|" + request.getRemoteAddr());
+        synchronized (recent) {
+            requireNotBlocked(recent);
+            if (!accounts.isSetupCode(code)) {
+                recent.addLast(Instant.now());
+                throw new ForbiddenException("Der Einrichtungscode stimmt nicht.");
+            }
+        }
+    }
+
+    private Deque<Instant> attempts(String key) {
+        if (failures.size() > 10_000) {
+            // Jemand probiert massenhaft durch; der Speicher darf davon nicht volllaufen
+            failures.clear();
+        }
+        return failures.computeIfAbsent(key, k -> new ArrayDeque<>());
+    }
+
+    private static void requireNotBlocked(Deque<Instant> recent) {
+        Instant limit = Instant.now().minus(WINDOW);
+        while (!recent.isEmpty() && recent.peekFirst().isBefore(limit)) {
+            recent.removeFirst();
+        }
+        if (recent.size() >= MAX_FAILURES) {
+            throw new TooManyAttemptsException("Zu viele Fehlversuche. Bitte in einer Viertelstunde erneut versuchen.");
         }
     }
 

@@ -51,7 +51,7 @@ const STEP = 50;
                           <a class="link" routerLink="/personen" [queryParams]="{ surname: v.surname }">{{ v.surname }}</a>
                           <span class="muted"> {{ v.persons }}× {{ years(v) }}</span>
                           @if (v.reasons.length) { <span class="muted small"> – {{ v.reasons.join('; ') }}</span> }
-                          @if (v.surname !== g.name && state.isOwner()) { <button mat-button class="mini" (click)="split(g, v)" [disabled]="busy()">trennen</button> }
+                          @if (v.surname !== g.name) { <button mat-button class="mini" (click)="split(g, v)" [disabled]="busy()">trennen</button> }
                         </li>
                       }
                     </ul>
@@ -66,7 +66,7 @@ const STEP = 50;
         @if (filtered().length > shown()) { <button mat-button (click)="shown.set(shown() + step)">Weitere anzeigen</button> }
         @if (r.groups.length < r.groupCount) { <p class="muted small">Durchsucht werden die {{ r.groups.length }} häufigsten Gruppen.</p> }
 
-        @if (r.suggestions.length && state.isOwner()) {
+        @if (r.suggestions.length) {
           <mat-card class="block">
             <mat-card-header><mat-card-title>Mögliche Schreibvarianten ({{ r.suggestions.length }})</mat-card-title></mat-card-header>
             <mat-card-content>
@@ -83,7 +83,7 @@ const STEP = 50;
           </mat-card>
         }
 
-        @if (r.decisions.length && state.isOwner()) {
+        @if (r.decisions.length) {
           <mat-card class="block">
             <mat-card-header><mat-card-title>Ihre Entscheidungen</mat-card-title></mat-card-header>
             <mat-card-content>

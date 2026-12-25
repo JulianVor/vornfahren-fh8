@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-/** Das angemeldete Konto. Was es darf, steht je Stammbaum in tree_members, nicht hier. */
+/** Das angemeldete Konto. Welche Stammbäume ihm gehören, steht in tree_owners. */
 public record AccountPrincipal(UUID id, String email, String name, String passwordHash) implements UserDetails {
 
     @Override

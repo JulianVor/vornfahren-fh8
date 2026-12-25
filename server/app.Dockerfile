@@ -4,6 +4,7 @@ WORKDIR /build
 COPY backend/pom.xml .
 RUN mvn -q -B dependency:go-offline
 COPY backend/src src
+COPY fh-plugin /fh-plugin
 RUN mvn -q -B package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:21-jre

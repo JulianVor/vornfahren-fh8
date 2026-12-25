@@ -3,25 +3,26 @@
 > **Abspaltung von „Vornfahren“.** Family Historian 8 ist führend, diese Anwendung wertet nur aus. Personen, Familien, Ereignisse, Quellen,
 > Medien und Orte werden hier **nicht bearbeitet**: Gepflegt wird in Family Historian, danach wird synchronisiert. Plan: `docs/Konzept-FH-Auswertung.md`.
 
-## Anmeldung und Familienzugang
+## Anmeldung und Nutzer
 
 Beim ersten Öffnen legen Sie Ihr Konto an (Name, E-Mail-Adresse, Passwort mit mindestens 10 Zeichen). Ihm gehören die
 vorhandenen Stammbäume. Die E-Mail-Adresse ist nur der Anmeldename; die Anwendung verschickt keine E-Mails.
 
-| Rolle | darf |
-| --- | --- |
-| **Besitzer** | alles ansehen, synchronisieren, das FH-Plugin verbinden, Orte zuordnen, umbenennen und löschen, einladen |
-| **Familienmitglied** | alles ansehen und auswerten, auch die Daten lebender Personen; eine eigene Ausgangsperson wählen |
+**Stammbäume werden nicht geteilt.** Jeder Nutzer hat sein eigenes Family Historian und sein eigenes Konto, synchronisiert
+seine eigenen Stammbäume und sieht nur diese.
 
-**Einladen:** unter „Einstellungen → Familienzugang“ einen Link erzeugen und selbst verschicken. Er gilt 14 Tage und nur einmal.
-Solange die Anwendung nur auf Ihrem Rechner läuft, funktioniert er auch nur dort.
+**Weitere Nutzer** registrieren sich selbst: auf der Anmeldeseite „Neues Konto anlegen“. Von einem anderen Rechner aus
+brauchen sie dafür den **Einrichtungscode** (`SETUP_CODE`, derselbe wie bei der ersten Einrichtung); am Rechner selbst wird
+er nicht verlangt. Wer den Code kennt, kann beliebig viele Konten anlegen. Nach fünf falschen Versuchen ist für diese
+Adresse eine Viertelstunde Pause. Wer den Server betreibt, hat technisch Zugriff auf die Datenbank. Das erste Konto sieht
+unter „Einstellungen → Nutzer“ alle Konten und kann sie samt ihren Stammbäumen löschen. Das Plugin gibt es zum
+Herunterladen unter „Einstellungen → Family-Historian-Plugin“.
 
 Angemeldet bleibt man 30 Tage, auch über Neustarts hinweg. **Passwort vergessen:** Anwendung mit der Umgebungsvariablen
-`RECOVERY=true` starten, auf der Anmeldeseite „Passwort neu setzen“ wählen, danach wieder ohne die Variable starten. Ein
-Familienmitglied, das sein Passwort vergessen hat, entfernen Sie unter „Familienzugang“ und laden es neu ein.
+`RECOVERY=true` starten, auf der Anmeldeseite „Passwort neu setzen“ wählen, danach wieder ohne die Variable starten.
 
 Was auf Dateien dieses Rechners zugreift (Synchronisieren aus der Anwendung, Bilderordner, GOV-Übernahme), geht **nur**
-vom selben Rechner aus und nur als Besitzer. Für den Betrieb auf einem Server wird das mit `LOCAL_ACCESS=false` abgeschaltet.
+vom selben Rechner aus. Für den Betrieb auf einem Server wird das mit `LOCAL_ACCESS=false` abgeschaltet.
 Das FH-Plugin meldet sich mit einem eigenen Schlüssel an und geht auch von einem anderen Rechner aus.
 
 ## Betrieb auf einem Server
@@ -305,14 +306,14 @@ Es gibt keinen Import von Hand und keinen Export. Die folgende Technik liest die
 
 Interaktive Dokumentation: `http://localhost:8090/swagger-ui.html` (OpenAPI: `/v3/api-docs`). Fehler folgen RFC 9457 (`application/problem+json`, deutsche Meldungen).
 
-Alles außer Ersteinrichtung, Anmelden, Einladungen und dem Verbinden des Plugins verlangt eine Anmeldung (Sitzungs-Cookie; schreibend zusätzlich das
+Alles außer Ersteinrichtung, Registrieren, Anmelden und dem Verbinden des Plugins verlangt eine Anmeldung (Sitzungs-Cookie; schreibend zusätzlich das
 CSRF-Token aus dem Cookie `XSRF-TOKEN` im Kopf `X-XSRF-TOKEN`). Jede Kennung in einer Anfrage wird gegen die Zugehörigkeit zum
 Stammbaum geprüft; fremde Einträge sehen aus wie nicht vorhandene (404).
 
 | Bereich | Endpunkte (Auswahl) |
 | --- | --- |
-| Anmeldung | `GET /api/auth/status`, `POST /api/auth/setup\|login\|logout\|password`, `POST /api/auth/invitation[/accept]` |
-| Zugang (Besitzer) | `GET /api/trees/{id}/members\|invitations`, `POST /api/trees/{id}/invitations`, `DELETE …/invitations/{id}`, `DELETE …/members/{accountId}` |
+| Anmeldung | `GET /api/auth/status`, `POST /api/auth/setup\|register\|login\|logout\|password` |
+| Nutzer (erstes Konto) | `GET /api/users`, `DELETE /api/users/{accountId}` |
 | Synchronisieren | `POST /api/fh/sync` (nur mit Plugin-Schlüssel: `Authorization: Bearer …`), `POST /api/fh/sync-file`, `GET /api/fh/mirrors` |
 | Plugin verbinden | `POST /api/fh/connect[/key]` (ohne Anmeldung), `GET /api/fh/connect/{code}`, `POST …/approve`, `GET /api/fh/keys`, `DELETE /api/fh/keys/{id}` |
 | Personen | `GET /api/persons`, `GET /api/persons/{id}`, `GET /api/persons/{id}/relatives`, `GET /api/persons/{id}/events` |
@@ -343,14 +344,14 @@ place    historische Ortsverwaltung (Modell, Auflösung, Suche)
 gov      GOV-Port, Cache, Import
 gedcom   Parser, Mapper, Übernahme
 fh       Synchronisieren, GOV-Übernahme
-account  Konten, Anmeldung, Einladungen, Zugriffsprüfung, Plugin-Schlüssel
+account  Konten, Anmeldung, Registrierung, Zugriffsprüfung, Plugin-Schlüssel
 source   Quellen, Zitate        media   Fotos, Dokumente        demo   Beispielstammbaum
 ```
 
 Datenbank (Flyway-Migrationen `V1`–`V14`, UUIDs als Schlüssel, Fremdschlüssel und Indizes, Trigram-Indizes für die Suche): `trees`, `persons`, `person_names`,
 `families`, `family_members` (Rolle PARTNER/CHILD, Beziehungsart BIRTH/ADOPTED/STEP/FOSTER/…), `events`, `places`, `place_names`, `place_affiliations`,
 `place_histories`, `place_external_identifiers`, `place_sources`, `place_types`, `sources`, `citations`, `media`, `media_links`, `gedcom_imports`, `import_warnings`,
-`gedcom_raw_records`, `gov_*` (Cache), `accounts`, `tree_members`, `invitations`, `app_secrets`, `plugin_keys`. Eltern-Kind-Beziehungen hängen am Familienmitglied, nicht an der Person (kein `father_id`/`mother_id`).
+`gedcom_raw_records`, `gov_*` (Cache), `accounts`, `tree_owners`, `app_secrets`, `plugin_keys`. Eltern-Kind-Beziehungen hängen am Familienmitglied, nicht an der Person (kein `father_id`/`mother_id`).
 
 Entwurfsentscheidungen:
 

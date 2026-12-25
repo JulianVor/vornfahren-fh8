@@ -24,9 +24,7 @@ interface NavItem { path: string; label: string; icon: string; }
   imports: [RouterOutlet, RouterLink, RouterLinkActive, MatSidenavModule, MatToolbarModule, MatListModule, MatIconModule,
     MatButtonModule, MatSelectModule, MatButtonToggleModule, FhSyncComponent, SignInComponent],
   template: `
-    @if (route() === '/einladung') {
-      <router-outlet />
-    } @else if (unreachable()) {
+    @if (unreachable()) {
       <div class="empty" role="alert">{{ unreachable() }} <button mat-button (click)="start()">Erneut versuchen</button></div>
     } @else if (!state.auth()) {
       <div class="empty">Lade …</div>
@@ -58,7 +56,7 @@ interface NavItem { path: string; label: string; icon: string; }
           }
           <span class="title">{{ title() }}</span>
           <span class="spacer"></span>
-          @if (state.loaded() && state.isOwner()) { <app-fh-sync /> }
+          @if (state.loaded()) { <app-fh-sync /> }
           @if (state.trees().length) {
             <mat-select class="tree-select" [value]="state.currentTreeId()" (selectionChange)="changeTree($event)" [disabled]="switching()" aria-label="Stammbaum wählen">
               @for (t of state.trees(); track t.id) { <mat-option [value]="t.id">{{ t.name }}</mat-option> }
@@ -77,7 +75,9 @@ interface NavItem { path: string; label: string; icon: string; }
             <div class="page onboarding">
               <h1>Willkommen bei Vornfahren FH</h1>
               <p class="muted">Holen Sie Ihre Daten aus Family Historian: Starten Sie dort das Plugin „Vornfahren FH synchronisieren“.
-                Beim ersten Mal fragt es nach der Adresse <code>{{ address }}</code>. Wurden Sie eingeladen, öffnen Sie den Einladungslink erneut.</p>
+                Beim ersten Mal fragt es nach der Adresse <code>{{ address }}</code>.</p>
+              <p><a mat-stroked-button href="/api/fh/plugin" download><mat-icon>download</mat-icon> Plugin herunterladen</a></p>
+              <p class="muted">Legen Sie die Datei in den Ordner <code>C:\\ProgramData\\Calico Pie\\Family Historian 8\\Plugins</code>.</p>
             </div>
           } @else {
             <router-outlet />

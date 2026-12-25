@@ -167,7 +167,7 @@ describe('BranchMapComponent', () => {
     TestBed.configureTestingModule({
       imports: [BranchMapComponent],
       providers: [provideRouter([]), { provide: ApiService, useValue: api },
-        { provide: StateService, useValue: { currentTreeId: signal('t1'), currentTree: tree, displayMode: signal('historic'), isOwner: signal(true) } }],
+        { provide: StateService, useValue: { currentTreeId: signal('t1'), currentTree: tree, displayMode: signal('historic') } }],
     });
     fixture = TestBed.createComponent(BranchMapComponent);
     await settle();

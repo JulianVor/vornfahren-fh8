@@ -26,17 +26,13 @@ export interface FhSyncResult { changed: boolean; mirror: FhMirror; }
 /** Einmalige Übernahme der GOV-Zuordnungen aus der bisherigen Anwendung */
 export interface GovTakeoverResult { linked: number; confirmed: number; automatic: number; open: number; conflicts: number; placesAdded?: number; }
 export interface GovTakeoverPreview extends GovTakeoverResult { available: boolean; hint?: string; }
-export interface TreeDto { id: string; name: string; description?: string; createdAt: string; stats?: TreeStats; rootPersonId?: string; rootPersonName?: string; role?: Role; }
+export interface TreeDto { id: string; name: string; description?: string; createdAt: string; stats?: TreeStats; rootPersonId?: string; rootPersonName?: string; }
 
-/** OWNER: synchronisieren, Orte zuordnen, einladen. MEMBER: ansehen und auswerten. */
-export type Role = 'OWNER' | 'MEMBER';
-export interface Account { email: string; name: string; }
+/** admin: darf die Nutzer sehen und löschen */
+export interface Account { email: string; name: string; admin?: boolean; }
+export interface UserAccount { accountId: string; name: string; email: string; since: string; trees: number; self: boolean; }
 export interface AuthStatus { setupRequired: boolean; recovery: boolean; local: boolean; account: Account | null; }
-export interface InvitationInfo { treeName: string; name: string; invitedBy: string; }
-export interface Member { accountId: string; name: string; email: string; role: Role; since: string; self: boolean; }
-export interface OpenInvitation { id: string; name: string; createdAt: string; expiresAt: string; }
-export interface NewInvitation { id: string; name: string; token: string; expiresAt: string; }
-export interface ConnectRequest { code: string; name: string; approved: boolean; allowed: boolean; }
+export interface ConnectRequest { code: string; name: string; approved: boolean; }
 export interface PluginKey { id: string; name: string; createdAt: string; lastUsedAt?: string | null; }
 
 export interface PersonSummary {

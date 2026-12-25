@@ -56,7 +56,7 @@ describe('PlaceReviewComponent', () => {
     Object.values(api).forEach(f => f.mockClear());
     TestBed.configureTestingModule({
       imports: [PlaceReviewComponent],
-      providers: [provideRouter([]), { provide: ApiService, useValue: api }, { provide: StateService, useValue: { currentTreeId: signal('t1'), isOwner: signal(true), onThisComputer: signal(true) } }],
+      providers: [provideRouter([]), { provide: ApiService, useValue: api }, { provide: StateService, useValue: { currentTreeId: signal('t1'), onThisComputer: signal(true) } }],
     });
     fixture = TestBed.createComponent(PlaceReviewComponent);
     await settle();

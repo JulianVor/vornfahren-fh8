@@ -13,14 +13,14 @@ import { GovStatus, TreeDto } from '../../core/models';
 import { StateService } from '../../core/state.service';
 import { confirmDialog } from '../../shared/confirm-dialog.component';
 import { PersonPickerComponent, PickedPerson } from '../../shared/person-picker.component';
-import { AccessComponent } from './access.component';
 import { AccountComponent } from './account.component';
 import { MediaFolderComponent } from './media-folder.component';
 import { PluginComponent } from './plugin.component';
+import { UsersComponent } from './users.component';
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatButtonToggleModule, PersonPickerComponent, MediaFolderComponent, AccessComponent, AccountComponent, PluginComponent],
+  imports: [FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatButtonToggleModule, PersonPickerComponent, MediaFolderComponent, AccountComponent, PluginComponent, UsersComponent],
   template: `
     <div class="page">
       <div class="page-header"><h1>Einstellungen</h1></div>
@@ -40,8 +40,7 @@ import { PluginComponent } from './plugin.component';
         <mat-card>
           <mat-card-header><mat-card-title>Wurzelperson</mat-card-title></mat-card-header>
           <mat-card-content>
-            <p class="muted">Ausgangspunkt für „{{ tree.name }}“: Die Stammbaumansicht beginnt bei dieser Person, auf Personenseiten wird die Verwandtschaft zu ihr angezeigt, und in der Verwandtschaftssuche ist sie vorausgewählt.
-              @if (!state.isOwner()) { Ihre Wahl gilt nur für Sie. }</p>
+            <p class="muted">Ausgangspunkt für „{{ tree.name }}“: Die Stammbaumansicht beginnt bei dieser Person, auf Personenseiten wird die Verwandtschaft zu ihr angezeigt, und in der Verwandtschaftssuche ist sie vorausgewählt.</p>
             <div class="root">
               <app-person-picker class="grow" [treeId]="tree.id" label="Wurzelperson wählen"
                                  [value]="tree.rootPersonId ? { id: tree.rootPersonId, name: tree.rootPersonName ?? '' } : null" (picked)="setRoot(tree.id, $event)" />
@@ -67,10 +66,8 @@ import { PluginComponent } from './plugin.component';
               </div>
               @if (editing() !== t.id) {
                 @if (t.id !== state.currentTreeId()) { <button mat-stroked-button (click)="state.selectTree(t.id)">Wählen</button> }
-                @if (t.role !== 'MEMBER') {
-                  <button mat-icon-button (click)="rename(t)" aria-label="Umbenennen"><mat-icon>edit</mat-icon></button>
-                  <button mat-icon-button (click)="remove(t)" aria-label="Löschen"><mat-icon>delete</mat-icon></button>
-                }
+                <button mat-icon-button (click)="rename(t)" aria-label="Umbenennen"><mat-icon>edit</mat-icon></button>
+                <button mat-icon-button (click)="remove(t)" aria-label="Löschen"><mat-icon>delete</mat-icon></button>
               }
             </div>
           }
@@ -78,10 +75,10 @@ import { PluginComponent } from './plugin.component';
         </mat-card-content>
       </mat-card>
 
-      @if (state.isOwner() && state.currentTree()) { <app-access /> }
-      @if (state.account() && state.isOwner()) { <app-plugin /> }
+      @if (state.account()) { <app-plugin /> }
+      @if (state.account()?.admin) { <app-users /> }
       @if (state.account()) { <app-account /> }
-      @if (state.isOwner() && state.onThisComputer()) { <app-media-folder /> }
+      @if (state.onThisComputer()) { <app-media-folder /> }
 
       <mat-card>
         <mat-card-header><mat-card-title>Geschichtliches Ortsverzeichnis (GOV)</mat-card-title></mat-card-header>

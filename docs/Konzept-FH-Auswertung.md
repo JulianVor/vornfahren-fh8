@@ -83,12 +83,11 @@ Koordinaten, Ortstexte mit widersprüchlichen Koordinaten.
 Die Anwendung soll im Netz laufen, zunächst nur für die eigene Familie, aber so gebaut, dass auch andere FH-Nutzer sie nutzen könnten.
 
 1. Bearbeiten-Funktionen entfernen (umgesetzt, siehe 4).
-2. (umgesetzt) Anmeldung, Bereiche (einer je FH-Projekt) und Einladungen. Rollen: **Eigentümer** (alles ansehen, synchronisieren, Plugin verbinden,
-   Orte zuordnen, einladen) und **Familienmitglied** (nur ansehen und auswerten). Einladung per Link, den der Eigentümer selbst verschickt;
-   keine offene Registrierung. Jeder Zugriff prüft die Zugehörigkeit zum Bereich. GOV-Daten sind gemeinsam.
-   Ein Bereich ist ein Stammbaum. Die Prüfung sitzt an einer Stelle (`account/AccessCheck`): Sie sieht jede Kennung, die ein
-   Endpunkt erhält; ohne weitere Angabe liest ein Mitglied und ändert nur der Eigentümer. Familienmitglieder sehen alle Daten,
-   auch die lebender Personen.
+2. (umgesetzt) Anmeldung, Bereiche (einer je FH-Projekt) und Registrierung. Stammbäume werden nicht geteilt: Jeder Nutzer hat
+   sein eigenes Family Historian und sein eigenes Konto und sieht nur die eigenen Stammbäume. Jeder kann sich selbst
+   registrieren, braucht dafür aber den Einrichtungscode des Servers (keine Einladungen). GOV-Daten sind gemeinsam.
+   Ein Bereich ist ein Stammbaum mit genau einem Besitzer. Die Prüfung sitzt an einer Stelle (`account/AccessCheck`): Sie sieht
+   jede Kennung, die ein Endpunkt erhält; was nicht zum eigenen Stammbaum gehört, sieht aus wie nicht vorhanden.
 3. (umgesetzt) Plugin mit „Verbinden“ und HTTPS: Beim ersten Mal fragt es die Serveradresse und öffnet den Browser; nach „Erlauben“
    erhält es einen Schlüssel, der nur hochladen darf und widerrufen werden kann. Ohne Schlüssel wird nichts angenommen, auch nicht vom
    selben Rechner. Offene Anfragen gelten 10 Minuten und stehen nur im Speicher; gespeichert wird nur die Prüfsumme des Schlüssels.

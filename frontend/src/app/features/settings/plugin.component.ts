@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { PluginKey } from '../../core/models';
@@ -11,7 +12,7 @@ import { confirmDialog } from '../../shared/confirm-dialog.component';
 /** Die Family-Historian-Programme, die an das eigene Konto senden dürfen. */
 @Component({
   selector: 'app-plugin',
-  imports: [DatePipe, MatButtonModule, MatCardModule],
+  imports: [DatePipe, MatButtonModule, MatCardModule, MatIconModule],
   template: `
     <mat-card>
       <mat-card-header><mat-card-title>Family-Historian-Plugin</mat-card-title></mat-card-header>
@@ -19,6 +20,8 @@ import { confirmDialog } from '../../shared/confirm-dialog.component';
         <p class="muted">Starten Sie in Family Historian das Plugin „Vornfahren FH synchronisieren“. Beim ersten Mal fragt es nach der
           Adresse <code>{{ address }}</code> und öffnet den Browser; dort erlauben Sie die Verbindung. Ein verbundenes Plugin kann nur
           Projektdaten senden, nichts ansehen.</p>
+        <p><a mat-stroked-button href="/api/fh/plugin" download><mat-icon>download</mat-icon> Plugin herunterladen</a></p>
+        <p class="muted small">Die Datei gehört in den Ordner <code>C:\\ProgramData\\Calico Pie\\Family Historian 8\\Plugins</code>.</p>
 
         @for (k of keys(); track k.id) {
           <div class="entry">

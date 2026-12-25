@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/fh/gov-takeover")
 @de.vornfahren.account.LocalOnly
-@de.vornfahren.account.OwnerOnly
 public class GovTakeoverController {
 
     public record TreeRequest(UUID treeId) {

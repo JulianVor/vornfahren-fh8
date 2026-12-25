@@ -232,7 +232,7 @@ function remember(treeId: string, personId: string | null): void {
                 <h2>Nicht auf der Karte: {{ persons(missing().total) }}</h2>
                 <p class="muted small">{{ missing().withoutPlace }} ohne jede Ortsangabe, {{ missing().total - missing().withoutPlace }} nur mit Orten
                   ohne Koordinaten. Ein Klick auf einen Ort öffnet seine Seite. Koordinaten kommen aus Family Historian oder aus dem GOV.
-                  @if (state.isOwner()) { Für noch nicht zugeordnete Orte: <a class="link" routerLink="/orte/zuordnen">Orte zuordnen</a> }</p>
+                  Für noch nicht zugeordnete Orte: <a class="link" routerLink="/orte/zuordnen">Orte zuordnen</a></p>
                 @if (missing().places.length) {
                   <ul class="gaps">
                     @for (m of missingShown(); track m.placeId ?? m.name) {

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Verbindet das Family-Historian-Plugin mit einem Konto, ohne dass dort ein Passwort eingegeben wird: Das Plugin meldet
- * eine Anfrage an und oeffnet den Browser; der angemeldete Besitzer erlaubt sie nach Vergleich eines Codes; danach holt
+ * eine Anfrage an und oeffnet den Browser; der angemeldete Nutzer erlaubt sie nach Vergleich eines Codes; danach holt
  * das Plugin einmal seinen Schluessel ab. Mit ihm kann es nur Projektdaten senden. Offene Anfragen gelten kurz und
  * stehen nur im Speicher; von den Schluesseln wird nur die Pruefsumme gespeichert.
  */
@@ -36,8 +36,7 @@ public class PluginKeyService {
     public record Started(String device, String code, long minutes) {
     }
 
-    /** @param allowed ob das angemeldete Konto verbinden darf */
-    public record Request(String code, String name, boolean approved, boolean allowed) {
+    public record Request(String code, String name, boolean approved) {
     }
 
     public record Key(UUID id, String name, Instant createdAt, Instant lastUsedAt) {
@@ -57,14 +56,12 @@ public class PluginKeyService {
     }
 
     private final JdbcClient jdbc;
-    private final Access access;
     private final SecureRandom random = new SecureRandom();
     /** Code -> Anfrage, aelteste zuerst */
     private final Map<String, Pending> pending = new LinkedHashMap<>();
 
-    public PluginKeyService(JdbcClient jdbc, Access access) {
+    public PluginKeyService(JdbcClient jdbc) {
         this.jdbc = jdbc;
-        this.access = access;
     }
 
     public synchronized Started start(String name) {
@@ -84,15 +81,12 @@ public class PluginKeyService {
         return new Started(device, code, VALID.toMinutes());
     }
 
-    public synchronized Request request(String code, UUID account) {
+    public synchronized Request request(String code) {
         Pending found = find(code);
-        return new Request(normalize(code), found.name, found.account != null, mayConnect(account));
+        return new Request(normalize(code), found.name, found.account != null);
     }
 
     public synchronized void approve(String code, UUID account) {
-        if (!mayConnect(account)) {
-            throw new ForbiddenException("Family Historian verbinden darf nur, wem ein Stammbaum gehört.");
-        }
         Pending found = find(code);
         if (found.account != null && !found.account.equals(account)) {
             throw new ForbiddenException("Diese Anfrage wurde schon erlaubt.");
@@ -146,12 +140,6 @@ public class PluginKeyService {
                 .param("account", account).update() == 0) {
             throw new NotFoundException("Eintrag", id);
         }
-    }
-
-    /** Wem ein Stammbaum gehoert; und das erste Konto, solange es noch keinen gibt. */
-    private boolean mayConnect(UUID account) {
-        return access.memberships(account).containsValue(Role.OWNER)
-                || access.firstAccount().filter(account::equals).isPresent();
     }
 
     private Pending find(String code) {

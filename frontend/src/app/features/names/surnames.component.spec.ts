@@ -31,7 +31,7 @@ describe('SurnamesComponent', () => {
 
   beforeEach(async () => {
     Object.values(api).forEach(f => f.mockClear());
-    TestBed.configureTestingModule({ imports: [SurnamesComponent], providers: [provideRouter([]), { provide: ApiService, useValue: api }, { provide: StateService, useValue: { currentTreeId: signal('t1'), isOwner: signal(true) } }] });
+    TestBed.configureTestingModule({ imports: [SurnamesComponent], providers: [provideRouter([]), { provide: ApiService, useValue: api }, { provide: StateService, useValue: { currentTreeId: signal('t1') } }] });
     fixture = TestBed.createComponent(SurnamesComponent);
     await settle();
   });

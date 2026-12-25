@@ -23,7 +23,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
- * Alles unter /api verlangt eine Anmeldung, ausser Ersteinrichtung, Anmelden, Einladungen und dem Verbinden des Plugins.
+ * Alles unter /api verlangt eine Anmeldung, ausser Ersteinrichtung, Registrieren, Anmelden und dem Verbinden des Plugins.
  * Angemeldet bleibt man ueber eine Sitzung und eine unterschriebene Kennung, die auch einen Neustart der Anwendung
  * ueberdauert; das Plugin sendet mit seinem Schluessel.
  */
@@ -65,8 +65,8 @@ public class SecurityConfig {
         return http
                 .addFilterBefore(new PluginKeyFilter(pluginSync, keys), AuthorizationFilter.class)
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/invitation",
-                                "/api/auth/invitation/accept", "/error").permitAll()
+                        .requestMatchers("/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/register", "/error")
+                        .permitAll()
                         .requestMatchers(connect, collectKey).permitAll()
                         .requestMatchers(pluginSync).access((auth, context) -> new AuthorizationDecision(
                                 context.getRequest().getAttribute(PluginKeyFilter.AUTHENTICATED) != null))

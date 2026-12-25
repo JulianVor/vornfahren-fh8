@@ -165,14 +165,12 @@ public class GovController {
         return new ReclassifyResult(importer.reclassifyAffiliations(in.treeId()));
     }
 
-    @de.vornfahren.account.OwnerOnly
     @GetMapping("/bulk/latest")
     public ResponseEntity<GovBulkService.JobView> latest(@RequestParam UUID treeId) {
         var v = bulk.latest(treeId);
         return v == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(v);
     }
 
-    @de.vornfahren.account.OwnerOnly
     @GetMapping("/bulk/{id}")
     public GovBulkService.JobView bulkStatus(@PathVariable UUID id) {
         return bulk.get(id);

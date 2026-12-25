@@ -21,7 +21,7 @@ public final class TreeDtos {
     }
 
     public record TreeDto(UUID id, String name, String description, Instant createdAt, TreeStats stats, UUID rootPersonId,
-                          String rootPersonName, de.vornfahren.account.Role role) {
+                          String rootPersonName) {
     }
 
     /** personId = null entfernt die Wurzelperson. */

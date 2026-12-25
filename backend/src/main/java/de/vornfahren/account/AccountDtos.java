@@ -10,13 +10,15 @@ public final class AccountDtos {
     private AccountDtos() {
     }
 
-    public record AccountDto(String email, String name) {
+    /** @param admin darf die Nutzer sehen und löschen */
+    public record AccountDto(String email, String name, boolean admin) {
     }
 
-    /** @param local Anfrage vom selben Rechner; sonst braucht die Ersteinrichtung den Einrichtungscode */
+    /** @param local Anfrage vom selben Rechner; sonst braucht es zum Einrichten und Registrieren den Einrichtungscode */
     public record Status(boolean setupRequired, boolean recovery, boolean local, AccountDto account) {
     }
 
+    /** Für die Ersteinrichtung und das Registrieren. */
     public record SetupInput(@NotBlank(message = "Bitte eine E-Mail-Adresse angeben") @Email(message = "Bitte eine gültige E-Mail-Adresse angeben")
                              @Size(max = 254) String email,
                              @Size(max = 100) String name,
@@ -32,27 +34,6 @@ public final class AccountDtos {
                                 @NotBlank(message = "Bitte ein neues Passwort angeben") String password) {
     }
 
-    public record TokenInput(@NotBlank String token) {
-    }
-
-    /** E-Mail und Name sind nur nötig, wenn noch niemand angemeldet ist. */
-    public record AcceptInput(@NotBlank String token, @Email(message = "Bitte eine gültige E-Mail-Adresse angeben") @Size(max = 254) String email,
-                              @Size(max = 100) String name, String password) {
-    }
-
-    public record InvitationInfo(String treeName, String name, String invitedBy) {
-    }
-
-    public record InviteInput(@NotBlank(message = "Bitte angeben, für wen die Einladung ist") @Size(max = 100) String name) {
-    }
-
-    /** Der Schlüssel steht nur hier, gespeichert wird bloß sein Fingerabdruck. */
-    public record NewInvitation(UUID id, String name, String token, Instant expiresAt) {
-    }
-
-    public record OpenInvitation(UUID id, String name, Instant createdAt, Instant expiresAt) {
-    }
-
-    public record MemberDto(UUID accountId, String name, String email, Role role, Instant since, boolean self) {
+    public record UserDto(UUID accountId, String name, String email, Instant since, int trees, boolean self) {
     }
 }

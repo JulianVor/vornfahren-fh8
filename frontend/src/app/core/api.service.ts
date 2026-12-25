@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  Account, AuthStatus, InvitationInfo, Member, NewInvitation, OpenInvitation,
+  Account, AuthStatus, UserAccount,
   Associations, BranchMap, Citation, DateCheck, FhMirror, FhSyncResult, GovBulkJob, GovBulkMode, GovExtent, GovMatch,
   GovSearchResponse, GovStatus, GovTakeoverPreview, GovTakeoverResult, HistoricalContext, LifeJourney, LinkFolderResult,
   MapEvents, MapQuery, PageDto, PersonDetail, PersonSummary, PlaceDto, PlaceOverviewItem, PlaceType, Relationship,
@@ -29,18 +29,12 @@ export class ApiService {
   // ---- Anmeldung und Zugang
   authStatus(): Observable<AuthStatus> { return this.http.get<AuthStatus>('/api/auth/status'); }
   setup(body: { email: string; name: string; password: string; code?: string }): Observable<Account> { return this.http.post<Account>('/api/auth/setup', body); }
+  register(body: { email: string; name: string; password: string; code?: string }): Observable<Account> { return this.http.post<Account>('/api/auth/register', body); }
   login(email: string, password: string): Observable<Account> { return this.http.post<Account>('/api/auth/login', { email, password }); }
   logout(): Observable<void> { return this.http.post<void>('/api/auth/logout', null); }
   changePassword(current: string, password: string): Observable<void> { return this.http.post<void>('/api/auth/password', { current, password }); }
-  invitationInfo(token: string): Observable<InvitationInfo> { return this.http.post<InvitationInfo>('/api/auth/invitation', { token }); }
-  acceptInvitation(body: { token: string; email?: string; name?: string; password?: string }): Observable<Account> {
-    return this.http.post<Account>('/api/auth/invitation/accept', body);
-  }
-  members(treeId: string): Observable<Member[]> { return this.http.get<Member[]>(`/api/trees/${treeId}/members`); }
-  removeMember(treeId: string, accountId: string): Observable<void> { return this.http.delete<void>(`/api/trees/${treeId}/members/${accountId}`); }
-  invitations(treeId: string): Observable<OpenInvitation[]> { return this.http.get<OpenInvitation[]>(`/api/trees/${treeId}/invitations`); }
-  invite(treeId: string, name: string): Observable<NewInvitation> { return this.http.post<NewInvitation>(`/api/trees/${treeId}/invitations`, { name }); }
-  revokeInvitation(treeId: string, id: string): Observable<void> { return this.http.delete<void>(`/api/trees/${treeId}/invitations/${id}`); }
+  users(): Observable<UserAccount[]> { return this.http.get<UserAccount[]>('/api/users'); }
+  removeUser(accountId: string): Observable<void> { return this.http.delete<void>(`/api/users/${accountId}`); }
   connectRequest(code: string): Observable<ConnectRequest> { return this.http.get<ConnectRequest>(`/api/fh/connect/${encodeURIComponent(code)}`); }
   approveConnect(code: string): Observable<void> { return this.http.post<void>(`/api/fh/connect/${encodeURIComponent(code)}/approve`, null); }
   pluginKeys(): Observable<PluginKey[]> { return this.http.get<PluginKey[]>('/api/fh/keys'); }

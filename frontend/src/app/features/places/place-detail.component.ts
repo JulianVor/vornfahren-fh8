@@ -26,12 +26,10 @@ const CONF_LABEL: Record<string, string> = { CERTAIN: 'sicher', PROBABLE: 'wahrs
           <div class="grow"><h1>{{ p.modernLabel }}</h1>
             <div class="muted">{{ p.typeLabel || 'ohne Ortstyp' }} · {{ originLabel[p.origin] }}
               @if (p.latitude !== null && p.latitude !== undefined) { · {{ p.latitude }}, {{ p.longitude }} }</div></div>
-          @if (state.isOwner()) {
-            @if (govId(); as g) {
-              <button mat-stroked-button (click)="refreshGov(g)" title="Fehlende Namen und Zugehörigkeiten aus dem GOV nachladen"><mat-icon>sync</mat-icon> GOV-Daten aktualisieren</button>
-            } @else {
-              <button mat-flat-button (click)="matchGov()" title="Passendes Objekt im Geschichtlichen Ortsverzeichnis suchen und alle Informationen übernehmen"><mat-icon>travel_explore</mat-icon> Mit GOV abgleichen</button>
-            }
+          @if (govId(); as g) {
+            <button mat-stroked-button (click)="refreshGov(g)" title="Fehlende Namen und Zugehörigkeiten aus dem GOV nachladen"><mat-icon>sync</mat-icon> GOV-Daten aktualisieren</button>
+          } @else {
+            <button mat-flat-button (click)="matchGov()" title="Passendes Objekt im Geschichtlichen Ortsverzeichnis suchen und alle Informationen übernehmen"><mat-icon>travel_explore</mat-icon> Mit GOV abgleichen</button>
           }
         </div>
 

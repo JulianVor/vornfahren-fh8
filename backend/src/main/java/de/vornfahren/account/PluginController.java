@@ -1,10 +1,16 @@
 package de.vornfahren.account;
 
 import io.swagger.v3.oas.annotations.Operation;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,10 +50,20 @@ public class PluginController {
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("status", "pending")));
     }
 
+    @GetMapping("/plugin")
+    @Operation(summary = "Das Family-Historian-Plugin herunterladen")
+    public ResponseEntity<Resource> plugin() {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("Vornfahren FH synchronisieren.fh_lua", StandardCharsets.UTF_8).build().toString())
+                .body(new ClassPathResource("plugin/Vornfahren FH synchronisieren.fh_lua"));
+    }
+
     @GetMapping("/connect/{code}")
     @Operation(summary = "Offene Anfrage zum Code ansehen")
     public PluginKeyService.Request request(@PathVariable String code) {
-        return service.request(code, access.currentAccountId());
+        return service.request(code);
     }
 
     @PostMapping("/connect/{code}/approve")

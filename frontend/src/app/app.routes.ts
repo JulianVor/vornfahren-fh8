@@ -18,7 +18,6 @@ export const routes: Routes = [
     loadComponent: () => import('./features/places/place-detail.component').then(m => m.PlaceDetailComponent) },
   { path: 'quellen', title: 'Quellen', loadComponent: () => import('./features/sources/source-list.component').then(m => m.SourceListComponent) },
   { path: 'einstellungen', title: 'Einstellungen', loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent) },
-  { path: 'einladung', title: 'Einladung', loadComponent: () => import('./features/auth/invitation.component').then(m => m.InvitationComponent) },
   { path: 'verbinden', title: 'Family Historian verbinden', loadComponent: () => import('./features/auth/connect.component').then(m => m.ConnectComponent) },
   { path: '**', redirectTo: 'dashboard' },
 ];

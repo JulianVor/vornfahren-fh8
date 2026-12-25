@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { RouterLink, Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { catchError, from, map, mergeMap, of } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { GovBulkJob, GovBulkMode, GovCandidate, GovExtent, PlaceType, ReviewAction, ReviewItem, ReviewSummary, ReviewTab } from '../../core/models';
@@ -63,7 +63,7 @@ function needsExtent(c: GovCandidate): boolean {
         </mat-menu>
       </div>
 
-      @if (state.isOwner() && state.onThisComputer() && state.currentTreeId(); as tree) {
+      @if (state.onThisComputer() && state.currentTreeId(); as tree) {
         <app-gov-takeover [treeId]="tree" [nothingLinked]="!summary()?.counts?.CONTROL && !summary()?.counts?.DONE" (done)="afterTakeover()" />
       }
       @if (summary(); as s) {
@@ -310,12 +310,9 @@ export class PlaceReviewComponent {
         onCleanup(() => loading.unsubscribe());
       });
     });
-    const router = inject(Router);
     effect(() => {
       this.state.currentTreeId();
       untracked(() => {
-        // Familienmitglieder ordnen keine Orte zu
-        if (!this.state.isOwner()) { void router.navigate(['/orte']); return; }
         this.firstSummary = true; this.undoable.set(null); this.reload(); this.loadJob();
       });
     });

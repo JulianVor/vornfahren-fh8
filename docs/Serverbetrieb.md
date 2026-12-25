@@ -77,8 +77,7 @@ erreichbar ist: die lokale Anwendung also beenden, `http://localhost:8480` einge
    **B – Die Ports sind frei:** in `.env` die vier Zeilen am Ende aktivieren und die Domain eintragen.
 3. `cd /opt/vornfahren/server && sh einrichten.sh`, bei A danach den vorhandenen Webserver neu laden.
 
-Danach läuft alles unter `https://ihre-domain`; im Plugin geben Sie diese Adresse ein, und Einladungslinks funktionieren für die
-Familie.
+Danach läuft alles unter `https://ihre-domain`; im Plugin geben Sie diese Adresse ein, und
 
 ## Betrieb
 
@@ -90,8 +89,27 @@ Familie.
 * **Sofort sichern:** `docker compose exec backup sh /sichern.sh` (im Ordner `server`).
 * **Zurückholen:** `sh wiederherstellen.sh sicherungen/DATEI.dump`; danach das Plugin neu verbinden.
 * **Passwort vergessen:** in `.env` die Zeile `RECOVERY=true` aktivieren, `sh einrichten.sh`, auf der Anmeldeseite „Passwort neu
-  setzen“ wählen (der Einrichtungscode steht in `.env`), Zeile wieder entfernen, `sh einrichten.sh`.
+  setzen“ wählen (der Einrichtungscode steht in `.env`), Zeile wieder entfernen, `sh einrichten.sh`. Das geht mit jeder
+  vorhandenen E-Mail-Adresse, also auch für andere Nutzer.
+  **Tragen Sie dabei einen neuen `SETUP_CODE` ein:** Den bisherigen kennen alle, die sich damit registriert haben, und
+  solange `RECOVERY` aktiv ist, könnte jede dieser Personen jedes Passwort neu setzen.
 * **Protokoll ansehen:** `docker compose logs app`
+
+## Weitere Nutzer
+
+Jeder registriert sich selbst: Adresse der Anwendung öffnen, „Neues Konto anlegen“, dazu der Einrichtungscode. Den geben Sie
+weiter; er steht auf dem Server in `.env`:
+
+```bash
+grep SETUP_CODE .env      # im Ordner server
+```
+
+Wer den Code kennt, kann sich registrieren. Soll das nicht mehr gehen, tragen Sie in `.env` einen neuen ein und führen
+`sh einrichten.sh` aus; vorhandene Konten bleiben. Jeder lädt nach dem Anmelden das Plugin herunter und verbindet es.
+
+Stammbäume werden nicht geteilt: Jeder sieht nur die eigenen. Die Daten aller Nutzer liegen auf Ihrem Server: Sie sind dafür
+verantwortlich, sie sichern sie mit, und die Nutzer sollten wissen, dass Sie als Betreiber technisch darauf zugreifen
+können. Konten löschen Sie unter „Einstellungen → Nutzer“ (sichtbar nur für das Konto aus der Ersteinrichtung).
 
 ## Server absichern
 

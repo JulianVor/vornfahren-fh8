@@ -75,16 +75,16 @@ it('bietet beim ersten Start das Anlegen des Kontos an', async () => {
   expect(fixture.nativeElement.querySelector('app-sign-in mat-card-title')?.textContent).toBe('Einrichten');
 });
 
-it.each([['OWNER', true], ['MEMBER', false]])('zeigt %s den Knopf zum Synchronisieren: %s', async (role, shown) => {
-  const fixture = start({ trees: () => of([{ id: 't', name: 'Baum', role }]), fhMirrors: () => of([]), authStatus: () => of(signedIn) });
+it('bietet ohne Stammbaum das Plugin zum Herunterladen an', async () => {
+  const fixture = start({ trees: () => of([]), fhMirrors: () => of([]), authStatus: () => of(signedIn) });
   await settle(fixture);
-  expect(!!fixture.nativeElement.querySelector('app-fh-sync')).toBe(shown);
+  expect(fixture.nativeElement.querySelector('.onboarding a[href="/api/fh/plugin"]')).not.toBeNull();
 });
 
 it('bietet auf einem Server kein Synchronisieren an, meldet aber neue Daten des Plugins', async () => {
   let version = 'alt';
   const mirrors = vi.fn(() => of([{ treeId: 't', version }]));
-  const fixture = start({ trees: () => of([{ id: 't', name: 'Baum', role: 'OWNER' }]), fhMirrors: mirrors,
+  const fixture = start({ trees: () => of([{ id: 't', name: 'Baum' }]), fhMirrors: mirrors,
     authStatus: () => of({ ...signedIn, local: false }) });
   await settle(fixture);
   const sync = () => (fixture.nativeElement as HTMLElement).querySelector('app-fh-sync')!;
@@ -97,20 +97,30 @@ it('bietet auf einem Server kein Synchronisieren an, meldet aber neue Daten des 
   expect(sync().textContent).not.toContain('Synchronisieren');
 });
 
-it('zeigt hinter dem Einladungslink ohne Anmeldung die Einladung, nicht das Anmelden', async () => {
-  const invitationInfo = vi.fn(() => of({ treeName: 'Baum', name: 'Oma', invitedBy: 'A' }));
-  const fixture = start({ invitationInfo, authStatus: () => of({ ...signedIn, account: null }) });
-  await TestBed.inject(Router).navigateByUrl('/einladung#geheim');
+it('lässt jeden mit dem Einrichtungscode ein eigenes Konto anlegen', async () => {
+  const register = vi.fn(() => of({ email: 'neu@b.test', name: 'Neu' }));
+  const fixture = start({ register, authStatus: () => of({ ...signedIn, local: false, account: null }) });
   await settle(fixture);
-  expect(invitationInfo).toHaveBeenCalledWith('geheim');
-  expect(fixture.nativeElement.querySelector('app-sign-in')).toBeNull();
-  expect(fixture.nativeElement.querySelector('app-invitation')?.textContent).toContain('A hat Sie eingeladen');
+  const page = fixture.nativeElement as HTMLElement;
+  const button = (text: string) => [...page.querySelectorAll('button')].find(b => b.textContent?.trim() === text)!;
+  button('Neues Konto anlegen').click();
+  await settle(fixture);
+  expect(page.querySelector('mat-card-title')?.textContent).toBe('Registrieren');
+  for (const [field, value] of [['name', 'Neu'], ['email', 'neu@b.test'], ['password', 'ein-langes-passwort'], ['code', ' geheim ']]) {
+    const input = page.querySelector<HTMLInputElement>(`input[name="${field}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+  await settle(fixture);
+  button('Registrieren').click();
+  await settle(fixture);
+  expect(register).toHaveBeenCalledWith({ name: 'Neu', email: 'neu@b.test', password: 'ein-langes-passwort', code: 'geheim' });
 });
 
 it('zeigt die Seite zum Verbinden des Plugins ohne die übrige Oberfläche und erlaubt erst auf Klick', async () => {
   const approve = vi.fn(() => of(undefined));
   const fixture = start({ trees: () => of([]), authStatus: () => of(signedIn), approveConnect: approve,
-    connectRequest: (code: string) => of({ code, name: 'WOHNZIMMER-PC', approved: false, allowed: true }) });
+    connectRequest: (code: string) => of({ code, name: 'WOHNZIMMER-PC', approved: false }) });
   await settle(fixture);
   fixture.nativeElement.querySelector('mat-sidenav-content').scrollTo = vi.fn();
   await TestBed.inject(Router).navigateByUrl('/verbinden?code=ABCD-EFGH');

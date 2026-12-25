@@ -42,16 +42,17 @@ class PluginConnectIT extends AbstractIT {
     void anOwner() throws Exception {
         plain = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         owner = account();
-        role(newTree("Plugin " + UUID.randomUUID()), owner, "OWNER");
+        owns(newTree("Plugin " + UUID.randomUUID()), owner);
     }
 
     private AccountPrincipal account() {
         return accounts.create(UUID.randomUUID() + "@vornfahren.test", "Jemand", "ein-langes-testpasswort");
     }
 
-    private void role(UUID tree, AccountPrincipal who, String role) {
-        jdbc.sql("INSERT INTO tree_members (tree_id, account_id, role) VALUES (:tree, :account, :role)")
-                .param("tree", tree).param("account", who.id()).param("role", role).update();
+    /** Der Baum gehoert zunaechst dem Testkonto, das ihn angelegt hat; jeder Baum hat genau einen Besitzer. */
+    private void owns(UUID tree, AccountPrincipal who) {
+        jdbc.sql("UPDATE tree_owners SET account_id = :account WHERE tree_id = :tree")
+                .param("tree", tree).param("account", who.id()).update();
     }
 
     /** Wie das Plugin: kein Konto, keine CSRF-Kennung, nicht vom selben Rechner. */
@@ -124,17 +125,6 @@ class PluginConnectIT extends AbstractIT {
     }
 
     @Test
-    void familyMembersCannotConnectAPlugin() throws Exception {
-        AccountPrincipal member = account();
-        role(newTree("Nur lesen " + UUID.randomUUID()), member, "MEMBER");
-        var started = remote(post("/api/fh/connect?name=x"));
-        String code = read(started, "$.code");
-        assertThat(as(member, get("/api/fh/connect/" + code)).getContentAsString()).contains("\"allowed\":false");
-        assertThat(as(member, post("/api/fh/connect/" + code + "/approve")).getStatus()).isEqualTo(403);
-        assertThat(collect(read(started, "$.device")).getStatus()).isEqualTo(202);
-    }
-
-    @Test
     void theKeyOnlySendsProjectData() throws Exception {
         String key = connect(owner);
         String project = "Familie " + UUID.randomUUID();
@@ -142,8 +132,8 @@ class PluginConnectIT extends AbstractIT {
         var sent = remote(send(key, project, gedcom("Jürgen")));
         assertThat(sent.getStatus()).as(sent.getContentAsString()).isEqualTo(200);
         UUID tree = UUID.fromString(read(sent, "$.mirror.treeId"));
-        assertThat(jdbc.sql("SELECT role FROM tree_members WHERE tree_id = :tree AND account_id = :account").param("tree", tree)
-                .param("account", owner.id()).query(String.class).single()).isEqualTo("OWNER");
+        assertThat(jdbc.sql("SELECT account_id FROM tree_owners WHERE tree_id = :tree").param("tree", tree)
+                .query((rs, i) -> rs.getObject("account_id", UUID.class)).single()).isEqualTo(owner.id());
         assertThat(jdbc.sql("SELECT n.given FROM person_names n JOIN persons p ON p.id = n.person_id WHERE p.tree_id = :tree")
                 .param("tree", tree).query(String.class).single()).isEqualTo("Jürgen");
         // derselbe Stand noch einmal: nichts neu aufgebaut
@@ -177,7 +167,7 @@ class PluginConnectIT extends AbstractIT {
         String key = connect(owner);
         String id = read(as(owner, get("/api/fh/keys")), "$[0].id");
         AccountPrincipal other = account();
-        role(newTree("Anderer " + UUID.randomUUID()), other, "OWNER");
+        owns(newTree("Anderer " + UUID.randomUUID()), other);
         assertThat(as(other, get("/api/fh/keys")).getContentAsString()).isEqualTo("[]");
         assertThat(as(other, delete("/api/fh/keys/" + id)).getStatus()).isEqualTo(404);
         assertThat(as(owner, delete("/api/fh/keys/" + id)).getStatus()).isEqualTo(204);

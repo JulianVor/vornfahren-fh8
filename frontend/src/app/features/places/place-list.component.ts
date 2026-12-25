@@ -20,9 +20,7 @@ import { StateService } from '../../core/state.service';
     <div class="page">
       <div class="page-header">
         <h1>Orte</h1>
-        @if (state.isOwner()) {
-          <a mat-stroked-button routerLink="/orte/zuordnen"><mat-icon>rule</mat-icon> Orte zuordnen{{ openCount() ? ' (' + openCount() + ' offen)' : '' }}</a>
-        }
+        <a mat-stroked-button routerLink="/orte/zuordnen"><mat-icon>rule</mat-icon> Orte zuordnen{{ openCount() ? ' (' + openCount() + ' offen)' : '' }}</a>
       </div>
       <p class="muted">Ein Ort ist mehr als ein Text: Er hat historische Namen und – je nach Zeitraum – unterschiedliche Zugehörigkeiten
         (z. B. Königreich Hannover bis 1866, Hamburg seit 1937). Orte, die aus GEDCOM-Texten stammen, haben keine geprüften historischen Angaben.</p>
@@ -77,7 +75,7 @@ export class PlaceListComponent {
       this.total.set(0);
       this.openCount.set(0);
       untracked(() => this.load());
-      const count = tree && this.state.isOwner() ? this.api.reviewSummary(tree).subscribe((s: ReviewSummary) =>
+      const count = tree ? this.api.reviewSummary(tree).subscribe((s: ReviewSummary) =>
         this.openCount.set(s.counts.AMBIGUOUS + s.counts.NOT_FOUND + s.counts.UNCHECKED + s.flagged)) : undefined;
       onCleanup(() => { this.pageRequest?.unsubscribe(); count?.unsubscribe(); });
     });

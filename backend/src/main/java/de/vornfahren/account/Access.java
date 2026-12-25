@@ -5,13 +5,14 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/** Wer ist angemeldet, zu welchen Stammbaeumen hat er Zugang, und zu welchem Stammbaum gehoert eine Kennung? */
+/** Wer ist angemeldet, welche Stammbaeume gehoeren ihm, und zu welchem Stammbaum gehoert eine Kennung? */
 @Component
 public class Access {
 
@@ -26,7 +27,6 @@ public class Access {
             UNION ALL SELECT id, tree_id FROM media WHERE id IN (:ids)
             UNION ALL SELECT id, tree_id FROM citations WHERE id IN (:ids)
             UNION ALL SELECT id, tree_id FROM gedcom_imports WHERE id IN (:ids)
-            UNION ALL SELECT id, tree_id FROM invitations WHERE id IN (:ids)
             UNION ALL SELECT n.id, p.tree_id FROM place_names n JOIN places p ON p.id = n.place_id WHERE n.id IN (:ids)
             UNION ALL SELECT a.id, p.tree_id FROM place_affiliations a JOIN places p ON p.id = a.place_id WHERE a.id IN (:ids)
             UNION ALL SELECT h.id, p.tree_id FROM place_histories h JOIN places p ON p.id = h.place_id WHERE h.id IN (:ids)
@@ -56,16 +56,15 @@ public class Access {
                 .query((rs, i) -> rs.getObject("id", UUID.class)).optional();
     }
 
-    /** Stammbaum -> Rolle des Kontos */
-    public Map<UUID, Role> memberships(UUID account) {
-        Map<UUID, Role> found = new HashMap<>();
-        if (account != null) {
-            jdbc.sql("SELECT tree_id, role FROM tree_members WHERE account_id = :account").param("account", account)
-                    .query(rs -> {
-                        found.put(rs.getObject("tree_id", UUID.class), Role.valueOf(rs.getString("role")));
-                    });
-        }
-        return found;
+    /** Das Konto aus der Ersteinrichtung verwaltet den Server: Nur es lädt weitere Family-Historian-Nutzer ein. */
+    public boolean isAdmin(UUID account) {
+        return account != null && firstAccount().filter(account::equals).isPresent();
+    }
+
+    /** Die Stammbäume des Kontos. */
+    public Set<UUID> trees(UUID account) {
+        return account == null ? Set.of() : Set.copyOf(jdbc.sql("SELECT tree_id FROM tree_owners WHERE account_id = :account")
+                .param("account", account).query((rs, i) -> rs.getObject("tree_id", UUID.class)).list());
     }
 
     /**
@@ -75,7 +74,7 @@ public class Access {
     public void grantOwner(UUID treeId) {
         UUID account = current().map(AccountPrincipal::id).or(this::firstAccount).orElse(null);
         if (account != null) {
-            jdbc.sql("INSERT INTO tree_members (tree_id, account_id, role) VALUES (:tree, :account, 'OWNER') ON CONFLICT DO NOTHING")
+            jdbc.sql("INSERT INTO tree_owners (tree_id, account_id) VALUES (:tree, :account) ON CONFLICT DO NOTHING")
                     .param("tree", treeId).param("account", account).update();
         }
     }

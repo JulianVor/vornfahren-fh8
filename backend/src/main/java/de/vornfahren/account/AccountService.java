@@ -4,6 +4,7 @@ import de.vornfahren.account.AccountDtos.SetupInput;
 import de.vornfahren.common.web.BusinessRuleException;
 import de.vornfahren.common.web.ForbiddenException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,28 +59,42 @@ public class AccountService {
         return findByEmail(email).orElseThrow();
     }
 
+    /** Stimmt der Einrichtungscode? Ohne festgelegten Code passt keiner. */
+    boolean isSetupCode(String code) {
+        return !setupCode.isEmpty() && code != null && MessageDigest.isEqual(
+                setupCode.getBytes(StandardCharsets.UTF_8), code.strip().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Ein weiteres Konto mit eigenen Stammbäumen. Den Einrichtungscode hat der Aufrufer schon geprüft. */
+    public synchronized AccountPrincipal register(SetupInput in) {
+        if (setupRequired()) {
+            throw new ForbiddenException("Die Anwendung ist noch nicht eingerichtet.");
+        }
+        requireName(in);
+        if (findByEmail(in.email()).isPresent()) {
+            throw new BusinessRuleException("Zu dieser E-Mail-Adresse gibt es schon ein Konto. Bitte melden Sie sich damit an.");
+        }
+        return create(in.email(), in.name(), in.password());
+    }
+
     /**
      * Legt das erste Konto an und gibt ihm alle Stämme, die noch niemandem gehören. Ist {@code vornfahren.auth.recovery}
-     * gesetzt, wird stattdessen das Passwort eines vorhandenen Kontos neu vergeben.
-     *
-     * @param local Anfrage vom selben Rechner; sonst muss der Einrichtungscode stimmen
+     * gesetzt, wird stattdessen das Passwort eines vorhandenen Kontos neu vergeben. Den Einrichtungscode hat der Aufrufer
+     * schon geprüft.
      */
-    public synchronized AccountPrincipal setup(SetupInput in, boolean local) {
+    public synchronized AccountPrincipal setup(SetupInput in) {
         boolean first = setupRequired();
         if (!first && !recovery) {
             throw new ForbiddenException("Die Einrichtung ist bereits abgeschlossen.");
         }
-        if (!local && (setupCode.isEmpty() || !setupCode.equals(in.code() == null ? "" : in.code().strip()))) {
-            throw new ForbiddenException("Die Einrichtung geht nur am Rechner selbst oder mit dem Einrichtungscode.");
-        }
-        if (first && (in.name() == null || in.name().isBlank())) {
-            throw new BusinessRuleException("Bitte Ihren Namen angeben.");
+        if (first) {
+            requireName(in);
         }
         return tx.execute(s -> {
             if (first) {
                 AccountPrincipal account = create(in.email(), in.name(), in.password());
-                jdbc.sql("INSERT INTO tree_members (tree_id, account_id, role) SELECT t.id, :account, 'OWNER' FROM trees t "
-                                + "WHERE NOT EXISTS (SELECT 1 FROM tree_members m WHERE m.tree_id = t.id)")
+                jdbc.sql("INSERT INTO tree_owners (tree_id, account_id) SELECT t.id, :account FROM trees t "
+                                + "WHERE NOT EXISTS (SELECT 1 FROM tree_owners o WHERE o.tree_id = t.id)")
                         .param("account", account.id()).update();
                 return account;
             }
@@ -102,6 +117,12 @@ public class AccountService {
         checkPassword(password);
         jdbc.sql("UPDATE accounts SET password_hash = :hash WHERE id = :id")
                 .param("hash", encoder.encode(password)).param("id", account).update();
+    }
+
+    private static void requireName(SetupInput in) {
+        if (in.name() == null || in.name().isBlank()) {
+            throw new BusinessRuleException("Bitte Ihren Namen angeben.");
+        }
     }
 
     private static void checkPassword(String password) {

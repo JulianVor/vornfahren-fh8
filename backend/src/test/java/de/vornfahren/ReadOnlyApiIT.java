@@ -70,11 +70,9 @@ class ReadOnlyApiIT extends AbstractIT {
                 "POST /api/auth/setup",
                 "POST /api/auth/login",
                 "POST /api/auth/password",
-                "POST /api/auth/invitation",
-                "POST /api/auth/invitation/accept",
-                "POST /api/trees/{treeId}/invitations",
-                "DELETE /api/trees/{treeId}/invitations/{id}",
-                "DELETE /api/trees/{treeId}/members/{accountId}");
+                "POST /api/auth/register",
+                // Nutzer (nur das erste Konto)
+                "DELETE /api/users/{accountId}");
     }
 
     /** Ein Lesezugriff ohne Kennung wird nicht je Stammbaum geprüft; er muss selbst nach dem Konto filtern. */
@@ -99,6 +97,10 @@ class ReadOnlyApiIT extends AbstractIT {
                 "/api/trees",
                 "/api/fh/mirrors",
                 "/api/auth/status",
+                // nur das erste Konto (AdminOnly)
+                "/api/users",
+                // das Plugin selbst, für alle gleich
+                "/api/fh/plugin",
                 // Plugin-Verbindungen: nur die eigenen
                 "/api/fh/keys",
                 "/api/fh/connect/{code}",

@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * Wer darf was: ohne Anmeldung nichts, Fremde sehen nicht einmal, dass es etwas gibt, Familienmitglieder lesen nur.
+ * Wer darf was: ohne Anmeldung nichts, und andere Konten sehen nicht einmal, dass es etwas gibt.
  * Die Aufrufe laufen ueber {@code plain}, das anders als {@code mvc} niemanden von selbst anmeldet.
  */
 class AccessIT extends AbstractIT {
@@ -57,13 +57,6 @@ class AccessIT extends AbstractIT {
 
     private AccountPrincipal account() {
         return accounts.create(UUID.randomUUID() + "@vornfahren.test", "Jemand", PASSWORD);
-    }
-
-    private AccountPrincipal member() throws Exception {
-        AccountPrincipal account = account();
-        jdbc.sql("INSERT INTO tree_members (tree_id, account_id, role) VALUES (:tree, :account, 'MEMBER')")
-                .param("tree", tree).param("account", account.id()).update();
-        return account;
     }
 
     /** Aufruf als dieses Konto; gibt den Status zurueck. */
@@ -105,9 +98,7 @@ class AccessIT extends AbstractIT {
                 "/api/gov/review/summary?treeId=" + tree,
                 "/api/gov/review?treeId=" + tree + "&tab=AMBIGUOUS",
                 "/api/gov/bulk/latest?treeId=" + tree,
-                "/api/fh/gov-takeover?treeId=" + tree,
-                "/api/trees/" + tree + "/members",
-                "/api/trees/" + tree + "/invitations");
+                "/api/fh/gov-takeover?treeId=" + tree);
     }
 
     private List<MockHttpServletRequestBuilder> ownerWrites() {
@@ -122,8 +113,7 @@ class AccessIT extends AbstractIT {
                 post("/api/gov/review/unlink-flagged?treeId=" + tree),
                 body(post("/api/fh/gov-takeover"), "{\"treeId\":\"" + tree + "\"}"),
                 body(post("/api/media/link-folder"), "{\"treeId\":\"" + tree + "\",\"folder\":\"C:/\"}"),
-                body(post("/api/trees/" + tree + "/invitations"), "{\"name\":\"Oma\"}"),
-                delete("/api/trees/" + tree + "/members/" + UUID.randomUUID()));
+                body(put("/api/trees/" + tree + "/root-person"), "{\"personId\":\"" + person + "\"}"));
     }
 
     @Test
@@ -162,44 +152,12 @@ class AccessIT extends AbstractIT {
     }
 
     @Test
-    void membersReadButDoNotChange() throws Exception {
-        AccountPrincipal member = member();
-        for (String url : reads()) {
-            assertThat(as(member, get(url))).as(url).isEqualTo(200);
-        }
-        for (String url : ownerReads()) {
-            assertThat(as(member, get(url))).as(url).isEqualTo(403);
-        }
-        for (var write : ownerWrites()) {
-            var result = call(member, write);
-            assertThat(result.getResponse().getStatus()).as(result.getRequest().getRequestURI()).isEqualTo(403);
-        }
-        assertThat(as(member, body(post("/api/fh/sync-file"), "{\"path\":\"C:/x.fh_data/x.ged\"}"))).isEqualTo(403);
-        assertThat(call(member, get("/api/trees")).getResponse().getContentAsString()).contains("\"role\":\"MEMBER\"");
-    }
-
-    @Test
-    void everyMemberHasTheirOwnRootPerson() throws Exception {
-        UUID other = newPerson(tree, "Bernd", "Muster", "MALE", "1930", null);
-        putJson("/api/trees/" + tree + "/root-person", "{\"personId\":\"" + person + "\"}");
-        AccountPrincipal member = member();
-        assertThat(call(member, get("/api/trees/" + tree)).getResponse().getContentAsString())
-                .contains("\"rootPersonId\":\"" + person + "\"");
-
-        assertThat(as(member, body(put("/api/trees/" + tree + "/root-person"), "{\"personId\":\"" + other + "\"}"))).isEqualTo(200);
-
-        assertThat(call(member, get("/api/trees/" + tree)).getResponse().getContentAsString())
-                .contains("\"rootPersonId\":\"" + other + "\"");
-        assertThat(uuid(getJson("/api/trees/" + tree), "$.rootPersonId")).isEqualTo(person);
-    }
-
-    @Test
     void foreignIdsCannotBeSmuggledIn() throws Exception {
         AccountPrincipal attacker = account();
         call(attacker, get("/api/trees"));
         UUID own = UUID.randomUUID();
         jdbc.sql("INSERT INTO trees (id, name) VALUES (:id, 'Eigener')").param("id", own).update();
-        jdbc.sql("INSERT INTO tree_members (tree_id, account_id, role) VALUES (:tree, :account, 'OWNER')")
+        jdbc.sql("INSERT INTO tree_owners (tree_id, account_id) VALUES (:tree, :account)")
                 .param("tree", own).param("account", attacker.id()).update();
         UUID place = UUID.randomUUID();
         jdbc.sql("INSERT INTO places (id, tree_id) VALUES (:id, :tree)").param("id", place).param("tree", tree).update();
@@ -217,69 +175,15 @@ class AccessIT extends AbstractIT {
     }
 
     @Test
-    void invitationLinkWorksOnce() throws Exception {
-        String invitation = postJson("/api/trees/" + tree + "/invitations", "{\"name\":\"Oma\"}");
-        String token = (String) json(invitation, "$.token");
-        String email = UUID.randomUUID() + "@vornfahren.test";
-
-        var info = plain.perform(body(post("/api/auth/invitation"), "{\"token\":\"" + token + "\"}").with(csrf()))
-                .andReturn().getResponse();
-        assertThat(info.getStatus()).isEqualTo(200);
-        assertThat(info.getContentAsString()).contains("Oma");
-
-        var accepted = plain.perform(body(post("/api/auth/invitation/accept"), "{\"token\":\"" + token + "\",\"email\":\"" + email
-                + "\",\"name\":\"Oma\",\"password\":\"" + PASSWORD + "\"}").with(csrf())).andReturn();
-        assertThat(accepted.getResponse().getStatus()).isEqualTo(200);
-        var session = (MockHttpSession) accepted.getRequest().getSession(false);
-        assertThat(plain.perform(get("/api/persons/" + person).session(session)).andReturn().getResponse().getStatus()).isEqualTo(200);
-
-        assertThat(as(account(), body(post("/api/auth/invitation/accept"), "{\"token\":\"" + token + "\"}"))).isEqualTo(422);
-        assertThat(jsonList(getJson("/api/trees/" + tree + "/members"), "$[?(@.role=='MEMBER')].name")).containsExactly("Oma");
-        assertThat(jsonList(getJson("/api/trees/" + tree + "/invitations"), "$")).isEmpty();
-
-        // Zugang entziehen: das Konto hat dann keinen Stammbaum mehr und verschwindet
-        UUID accountId = accounts.findByEmail(email).orElseThrow().id();
-        deleteOk("/api/trees/" + tree + "/members/" + accountId);
-        assertThat(accounts.findByEmail(email)).isEmpty();
-        assertThat(plain.perform(get("/api/persons/" + person).session(session)).andReturn().getResponse().getStatus()).isEqualTo(404);
-    }
-
-    @Test
-    void expiredAndRevokedInvitationsAreRefused() throws Exception {
-        String expired = postJson("/api/trees/" + tree + "/invitations", "{\"name\":\"Alt\"}");
-        jdbc.sql("UPDATE invitations SET expires_at = now() - interval '1 minute' WHERE id = :id").param("id", uuid(expired, "$.id")).update();
-        String revoked = postJson("/api/trees/" + tree + "/invitations", "{\"name\":\"Zurueck\"}");
-        deleteOk("/api/trees/" + tree + "/invitations/" + uuid(revoked, "$.id"));
-
-        for (String invitation : List.of(expired, revoked)) {
-            assertThat(as(account(), body(post("/api/auth/invitation/accept"), "{\"token\":\"" + json(invitation, "$.token") + "\"}")))
-                    .isEqualTo(422);
-        }
-    }
-
-    @Test
-    void anExistingAccountNeedsItsPasswordToAccept() throws Exception {
-        AccountPrincipal known = account();
-        String token = (String) json(postJson("/api/trees/" + tree + "/invitations", "{\"name\":\"Onkel\"}"), "$.token");
-        String accept = "{\"token\":\"" + token + "\",\"email\":\"" + known.email() + "\",\"password\":\"%s\"}";
-
-        assertThat(plain.perform(body(post("/api/auth/invitation/accept"), accept.formatted("falsches-passwort")).with(csrf()))
-                .andReturn().getResponse().getStatus()).isEqualTo(401);
-        assertThat(plain.perform(body(post("/api/auth/invitation/accept"), accept.formatted(PASSWORD)).with(csrf()))
-                .andReturn().getResponse().getStatus()).isEqualTo(200);
-        assertThat(as(known, get("/api/persons/" + person))).isEqualTo(200);
-    }
-
-    @Test
     void signingInStaysValidAcrossRestartsAndGuessingIsSlowedDown() throws Exception {
-        AccountPrincipal who = member();
+        AccountPrincipal who = account();
         var response = plain.perform(body(post("/api/auth/login"), login(who.email(), PASSWORD)).with(csrf())).andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         Cookie remember = response.getCookie("VFREMEMBER");
         assertThat(remember).isNotNull();
         assertThat(remember.isHttpOnly()).isTrue();
         // ohne Sitzung, wie nach einem Neustart
-        assertThat(plain.perform(get("/api/persons/" + person).cookie(remember)).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(plain.perform(get("/api/trees").cookie(remember)).andReturn().getResponse().getStatus()).isEqualTo(200);
 
         for (int i = 0; i < 5; i++) {
             assertThat(plain.perform(body(post("/api/auth/login"), login(who.email(), "falsches-passwort")).with(csrf()))
@@ -291,7 +195,7 @@ class AccessIT extends AbstractIT {
 
     @Test
     void changingThePasswordEndsOldRememberedLogins() throws Exception {
-        AccountPrincipal who = member();
+        AccountPrincipal who = account();
         Cookie remember = plain.perform(body(post("/api/auth/login"), login(who.email(), PASSWORD)).with(csrf()))
                 .andReturn().getResponse().getCookie("VFREMEMBER");
 
@@ -302,7 +206,7 @@ class AccessIT extends AbstractIT {
         assertThat(as(who, body(post("/api/auth/password"), "{\"current\":\"" + PASSWORD + "\",\"password\":\"neues-langes-passwort\"}")))
                 .isEqualTo(204);
 
-        assertThat(plain.perform(get("/api/persons/" + person).cookie(remember)).andReturn().getResponse().getStatus()).isEqualTo(401);
+        assertThat(plain.perform(get("/api/trees").cookie(remember)).andReturn().getResponse().getStatus()).isEqualTo(401);
         assertThat(plain.perform(body(post("/api/auth/login"), login(who.email(), "neues-langes-passwort")).with(csrf()))
                 .andReturn().getResponse().getStatus()).isEqualTo(200);
     }
@@ -339,8 +243,7 @@ class AccessIT extends AbstractIT {
         var done = plain.perform(body(post("/api/auth/setup"), input).with(csrf())).andReturn();
         assertThat(done.getResponse().getStatus()).isEqualTo(200);
         var session = (MockHttpSession) done.getRequest().getSession(false);
-        assertThat(plain.perform(get("/api/trees/" + tree).session(session)).andReturn().getResponse().getContentAsString())
-                .contains("\"role\":\"OWNER\"");
+        assertThat(plain.perform(get("/api/trees/" + tree).session(session)).andReturn().getResponse().getStatus()).isEqualTo(200);
         assertThat(plain.perform(body(post("/api/auth/setup"), input.replace("erste", "zweite")).with(csrf()))
                 .andReturn().getResponse().getStatus()).isEqualTo(403);
     }

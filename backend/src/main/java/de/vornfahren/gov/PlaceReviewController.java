@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/gov/review")
-@de.vornfahren.account.OwnerOnly
 @io.swagger.v3.oas.annotations.tags.Tag(name = "GOV-Arbeitsliste", description = "Orte den GOV-Objekten zuordnen")
 public class PlaceReviewController {
 

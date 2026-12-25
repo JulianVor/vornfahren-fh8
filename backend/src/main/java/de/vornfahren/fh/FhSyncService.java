@@ -1,9 +1,7 @@
 package de.vornfahren.fh;
 
 import de.vornfahren.account.Access;
-import de.vornfahren.account.Role;
 import de.vornfahren.association.EventParticipantService;
-import de.vornfahren.common.web.ForbiddenException;
 import de.vornfahren.common.web.BusinessRuleException;
 import de.vornfahren.gedcom.GedcomImport;
 import de.vornfahren.gedcom.GedcomImportRepository;
@@ -96,10 +94,10 @@ public class FhSyncService {
         this.workDir = Path.of(importDir).toAbsolutePath().normalize();
     }
 
-    /** Die Spiegel der eigenen Stammbäume; sie nennen Dateipfade und gehen Familienmitglieder nichts an. */
+    /** Die Spiegel der eigenen Stammbäume. */
     public List<Mirror> mirrors() {
-        var mine = access.memberships(access.currentAccountId());
-        return allMirrors().stream().filter(m -> mine.get(m.treeId()) == Role.OWNER).toList();
+        var mine = access.trees(access.currentAccountId());
+        return allMirrors().stream().filter(m -> mine.contains(m.treeId())).toList();
     }
 
     private List<Mirror> allMirrors() {
@@ -113,21 +111,13 @@ public class FhSyncService {
 
     /** Der bisherige Spiegel dieses Projekts beim Synchronisierenden (angemeldet oder mit dem Schluessel des Plugins). */
     private Mirror known(String project) {
-        var mine = access.memberships(access.currentAccountId());
-        return allMirrors().stream().filter(m -> m.project().equals(project)).filter(m -> mine.get(m.treeId()) == Role.OWNER)
+        var mine = access.trees(access.currentAccountId());
+        return allMirrors().stream().filter(m -> m.project().equals(project)).filter(m -> mine.contains(m.treeId()))
                 .findFirst().orElse(null);
-    }
-
-    private void requireMayMirror() {
-        var mine = access.memberships(access.currentAccountId());
-        if (!mine.isEmpty() && !mine.containsValue(Role.OWNER)) {
-            throw new ForbiddenException("Synchronisieren darf nur, wem der Stammbaum gehört.");
-        }
     }
 
     /** Liest die Projektdatei selbst (Synchronisieren aus der Oberflaeche; FH muss dafuer nicht laufen). */
     public SyncResult syncFile(String sourcePath) {
-        requireMayMirror();
         Path file = projectFile(sourcePath);
         if (!Files.isRegularFile(file)) {
             throw new BusinessRuleException("Die Projektdatei wurde nicht gefunden: " + file);
@@ -142,7 +132,6 @@ public class FhSyncService {
 
     /** @param content Inhalt der Projektdatei, wie vom Plugin gesendet oder selbst gelesen */
     public SyncResult sync(String sourcePath, byte[] content, Instant fileModified) {
-        requireMayMirror();
         // Der Pfad stammt vom Rechner des Absenders und wird nur als Text gelesen: der Server kann ein anderes System sein
         String source = sourcePath == null ? "" : sourcePath.strip().replaceAll("^\"|\"$", "");
         String project = projectName(source);

@@ -22,8 +22,6 @@ export class StateService {
   readonly currentTree = computed(() => this.trees().find(t => t.id === this.currentTreeId()) ?? null);
   readonly auth = signal<AuthStatus | null>(null);
   readonly account = computed(() => this.auth()?.account ?? null);
-  /** Nur zum Ausblenden von Knöpfen; was erlaubt ist, entscheidet der Server. */
-  readonly isOwner = computed(() => this.currentTree()?.role !== 'MEMBER');
   /** Läuft der Browser auf dem Rechner der Anwendung? Nur dann geht, was auf dessen Dateien zugreift. */
   readonly onThisComputer = computed(() => this.auth()?.local ?? true);
 

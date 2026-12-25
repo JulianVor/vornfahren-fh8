@@ -1,7 +1,6 @@
 package de.vornfahren.tree;
 
 import de.vornfahren.account.Access;
-import de.vornfahren.account.Role;
 import de.vornfahren.common.web.NotFoundException;
 import de.vornfahren.event.EventRepository;
 import de.vornfahren.family.FamilyRepository;
@@ -22,7 +21,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,13 +38,11 @@ public class TreeService {
     private final GedcomImportRepository imports;
     private final Path mediaRoot;
     private final Access access;
-    private final JdbcClient jdbc;
 
     public TreeService(TreeRepository trees, PersonRepository persons, FamilyRepository families, EventRepository events,
                        SourceRepository sources, PlaceRepository places, MediaRepository media, GedcomImportRepository imports,
-                       Access access, JdbcClient jdbc, @Value("${vornfahren.storage.media-dir}") String mediaDir) {
+                       Access access, @Value("${vornfahren.storage.media-dir}") String mediaDir) {
         this.access = access;
-        this.jdbc = jdbc;
         this.trees = trees;
         this.persons = persons;
         this.families = families;
@@ -60,8 +56,8 @@ public class TreeService {
 
     @Transactional(readOnly = true)
     public List<TreeDto> list() {
-        var mine = access.memberships(access.currentAccountId());
-        return trees.findAll(Sort.by("createdAt")).stream().filter(t -> mine.containsKey(t.getId()))
+        var mine = access.trees(access.currentAccountId());
+        return trees.findAll(Sort.by("createdAt")).stream().filter(t -> mine.contains(t.getId()))
                 .map(t -> toDto(t, false)).toList();
     }
 
@@ -97,16 +93,7 @@ public class TreeService {
         if (personId != null && persons.findById(personId).filter(p -> p.getTreeId().equals(id)).isEmpty()) {
             throw new NotFoundException("Person im Stammbaum " + id, personId);
         }
-        UUID account = access.currentAccountId();
-        // Der Besitzer legt die Ausgangsperson des Stammbaums fest, ein Mitglied nur seine eigene
-        if (access.memberships(account).get(id) != Role.MEMBER) {
-            t.setRootPersonId(personId);
-            personId = null;
-        }
-        if (account != null) {
-            jdbc.sql("UPDATE tree_members SET root_person_id = :person WHERE tree_id = :tree AND account_id = :account")
-                    .param("person", personId, java.sql.Types.OTHER).param("tree", id).param("account", account).update();
-        }
+        t.setRootPersonId(personId);
         return toDto(trees.save(t), true);
     }
 
@@ -146,19 +133,10 @@ public class TreeService {
         TreeStats stats = withStats ? new TreeStats(persons.countByTreeId(t.getId()), families.countByTreeId(t.getId()),
                 events.countByTreeId(t.getId()), sources.countByTreeId(t.getId()), places.countByTreeId(t.getId()),
                 media.countByTreeId(t.getId())) : null;
-        UUID account = access.currentAccountId();
         UUID root = t.getRootPersonId();
-        var own = account == null ? null : jdbc.sql("SELECT m.root_person_id FROM tree_members m JOIN persons p "
-                        + "ON p.id = m.root_person_id AND p.tree_id = m.tree_id WHERE m.tree_id = :tree AND m.account_id = :account")
-                .param("tree", t.getId()).param("account", account)
-                .query((rs, i) -> rs.getObject("root_person_id", UUID.class)).optional().orElse(null);
-        if (own != null) {
-            root = own;
-        }
         String rootName = root == null ? null
                 : persons.findById(root).map(de.vornfahren.person.Person::getDisplayName).orElse(null);
-        return new TreeDto(t.getId(), t.getName(), t.getDescription(), t.getCreatedAt(), stats, root, rootName,
-                access.memberships(account).get(t.getId()));
+        return new TreeDto(t.getId(), t.getName(), t.getDescription(), t.getCreatedAt(), stats, root, rootName);
     }
 
     private static String blank(String s) {

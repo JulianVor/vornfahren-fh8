@@ -47,7 +47,6 @@ public class TreeController {
         return service.update(id, in);
     }
 
-    @de.vornfahren.account.MemberAllowed
     @PutMapping("/{id}/root-person")
     @Operation(summary = "Wurzelperson festlegen oder entfernen")
     public TreeDto rootPerson(@PathVariable UUID id, @RequestBody de.vornfahren.tree.TreeDtos.RootPersonInput in) {
